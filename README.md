@@ -6,11 +6,13 @@
   <h1>Cezar - orchestrate hundreds of AI coding agents, 24/7.</h1>
 </div>
 
+This repository is an independent fork of [Cezar](https://github.com/open-mercato/cezar), originally developed by Patryk Lewczuk. The fork tracks its changes separately. See the [upstream baseline](UPSTREAM.md) and [routing roadmap](tasks/README.md).
+
 <p align="center">
   <a href="https://www.youtube.com/watch?v=nNLJm9gArnE">Demo</a>&nbsp;·
   <a href="#quick-start">Quick start</a>&nbsp;·
   <a href="docs/reference.md">Docs</a>&nbsp;·
-  <a href="https://github.com/open-mercato/cezar/issues">Issues</a>
+  <a href="https://github.com/mzhernosek/cezar/issues">Fork issues</a>
 </p>
 
 <p align="center">
@@ -122,6 +124,8 @@
 
 ## Quick start
 
+The npm commands below install upstream Cezar. To run this fork from source, see [Contributing](#contributing).
+
 You need **Node 20+** and at least one agent CLI you're logged into:
 [Claude Code](https://github.com/anthropics/claude-code), [Codex](https://github.com/openai/codex),
 [GitHub Copilot CLI](https://github.com/github/copilot-cli), [OpenCode](https://opencode.ai),
@@ -220,18 +224,19 @@ The [reference](docs/reference.md) covers everything else:
 
 ## Contributing
 
-- Found a bug or missing something? [Open an issue](https://github.com/open-mercato/cezar/issues).
+- Found a bug or missing something in this fork? [Open a fork issue](https://github.com/mzhernosek/cezar/issues).
 - Want to contribute? PRs are welcome. See [local development](docs/reference.md#local-development) to get started:
 
 ```bash
-git clone https://github.com/open-mercato/cezar.git && cd cezar
-npm install
+git clone --branch feature/ai-routing https://github.com/mzhernosek/cezar.git && cd cezar
+npm ci
 npm run dev
 ```
 
 ## License
 
 **MIT** © Patryk Lewczuk. Full text in [LICENSE](LICENSE).
+See [NOTICE.md](NOTICE.md) for attribution and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the third-party license inventory.
 
 Windows installers are covered by the [code signing policy](docs/code-signing-policy.md).
 
