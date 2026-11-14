@@ -10,6 +10,7 @@ on:
     branches:
       - main
       - develop
+      - feature/ai-routing
       - 'release/v*'
   workflow_dispatch:
 
@@ -21,6 +22,56 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  fork-checks:
+    name: Fork workflow lint and dependency audit
+    if: github.repository == 'mzhernosek/cezar'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint the fork's CI workflow
+        run: |
+          archive="${RUNNER_TEMP}/actionlint.tar.gz"
+          curl --fail --silent --show-error --location \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            --output "$archive"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" .github/workflows/ci.yml .github/workflows/npm-preview-cleanup.yml
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: lts/*
+
+      - name: Record declared dependency licenses
+        run: |
+          node --input-type=module <<'NODE' > "$RUNNER_TEMP/dependency-licenses.tsv"
+          import { readFileSync } from 'node:fs'
+
+          const { packages } = JSON.parse(readFileSync('package-lock.json', 'utf8'))
+          console.log('path\tversion\tdeclared license')
+          for (const [path, metadata] of Object.entries(packages)) {
+            if (path.startsWith('node_modules/') && !metadata.link) {
+              console.log([path, metadata.version, metadata.license ?? 'unknown'].join('\t'))
+            }
+          }
+          NODE
+
+      - name: Upload dependency license inventory
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: dependency-licenses
+          path: ${{ runner.temp }}/dependency-licenses.tsv
+          if-no-files-found: error
+
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+
   # The vitest suites were ~8 of the job's ~9 minutes, so they run as parallel shards
   # beside `verify` instead of inside it.
   vitest:
@@ -152,9 +203,10 @@ jobs:
     name: Publish npm snapshot
     needs: [verify, vitest, webhooks-cross-platform]
     if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/develop') ||
-      (github.event_name == 'pull_request' &&
-       github.event.pull_request.head.repo.full_name == github.repository)
+      github.repository == 'open-mercato/cezar' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/develop') ||
+       (github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

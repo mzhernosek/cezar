@@ -71,3 +71,21 @@ describe('.github/release.yml', () => {
     expect(config.categories.at(-1).labels).toEqual(['*']);
   });
 });
+
+describe('fork CI', () => {
+  it('verifies the routing branch with read-only permissions', () => {
+    const wf = load('.github/workflows/ci.yml');
+    expect(wf.on.push.branches).toContain('feature/ai-routing');
+    expect(wf.permissions).toEqual({ contents: 'read' });
+    const checks = wf.jobs['fork-checks'];
+    expect(checks.if).toBe("github.repository == 'mzhernosek/cezar'");
+    expect(checks.permissions).toBeUndefined();
+  });
+
+  it('keeps npm preview mutations in the upstream repository', () => {
+    const snapshot = load('.github/workflows/ci.yml').jobs['publish-snapshot'];
+    const cleanup = load('.github/workflows/npm-preview-cleanup.yml').jobs['drop-dist-tag'];
+    expect(snapshot.if).toMatch(/^github\.repository == 'open-mercato\/cezar' && \(\(/);
+    expect(cleanup.if).toMatch(/^github\.repository == 'open-mercato\/cezar' &&/);
+  });
+});
