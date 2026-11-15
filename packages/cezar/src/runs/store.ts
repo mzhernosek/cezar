@@ -1,4 +1,10 @@
-import { deferredBindingSchema, queueWaitReasonSchema, trackerAccessSchema } from '@open-mercato/cezar-contract';
+import {
+  deferredBindingSchema,
+  queueWaitReasonSchema,
+  taskMetadataSchema,
+  taskPhaseSchema,
+  trackerAccessSchema,
+} from '@open-mercato/cezar-contract';
 import { EventEmitter } from 'node:events';
 import { runLifecycleSnapshot, type RunLifecycleObserver, type RunLifecycleSnapshot } from './lifecycle.ts';
 import { randomUUID } from 'node:crypto';
@@ -291,6 +297,10 @@ export const runRecordSchema = z.object({
   dispatch: dispatchSchema.optional().catch(undefined),
   /** What this run assessed (spec 2026-10-22-html-artifacts-and-impact, Q10); a bad one drops the field. */
   subject: runSubjectSchema.optional().catch(undefined),
+  /** Versioned intelligent-task fields (TASK-101); absent on legacy and quick runs. */
+  taskMetadata: taskMetadataSchema.optional().catch(undefined),
+  /** Domain lifecycle layered over, rather than widening, the stable core status. */
+  phase: taskPhaseSchema.optional().catch(undefined),
   status: z.enum(['queued', 'running', 'waiting', 'review', 'done', 'failed', 'cancelled']),
   attentionRequest: webhookAttentionRequestSchema.optional().catch(undefined),
   completionReason: webhookCompletionReasonSchema.optional().catch(undefined),
@@ -1458,6 +1468,9 @@ export class RunStore extends EventEmitter {
     /** Composer's per-task agent account (spec 2026-07-29-agent-profiles). */
     agentProfile?: string;
     fallbackPolicy?: RunRecord['fallbackPolicy'];
+    taskMetadata?: RunRecord['taskMetadata'];
+    phase?: RunRecord['phase'];
+    baseBranch?: string;
     generateFollowups?: boolean;
     autonomous?: boolean;
     worktree?: false;
@@ -1481,6 +1494,9 @@ export class RunStore extends EventEmitter {
       runner: input.runner,
       agentProfile: input.agentProfile,
       fallbackPolicy: input.fallbackPolicy,
+      taskMetadata: input.taskMetadata,
+      phase: input.phase,
+      baseBranch: input.baseBranch,
       generateFollowups: input.generateFollowups,
       autonomous: input.autonomous,
       worktree: input.worktree,

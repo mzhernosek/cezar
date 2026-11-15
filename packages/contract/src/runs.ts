@@ -73,6 +73,50 @@ export type RunStatus = z.infer<typeof runStatusSchema>;
 export const runActivitySchema = z.enum(['monitoring']);
 export type RunActivity = z.infer<typeof runActivitySchema>;
 
+/** Intelligent-task lifecycle layered over the stable core run status. Optional on records
+ * written before TASK-101; later routing/release stages advance it without widening RunStatus. */
+export const taskPhaseSchema = z.enum([
+  'draft',
+  'ready',
+  'classified',
+  'queued',
+  'running',
+  'verifying',
+  'review',
+  'pr_open',
+  'merge_ready',
+  'merged_dev',
+  'staging',
+  'accepted',
+  'released',
+  'blocked',
+  'needs_human',
+  'failed',
+  'cancelled',
+  'quota_wait',
+  'review_changes_requested',
+  'merge_blocked',
+]);
+export type TaskPhase = z.infer<typeof taskPhaseSchema>;
+
+/** Versioned task-only fields. The run remains the task record: this extension avoids a second
+ * task store while leaving every pre-TASK-101 run readable. */
+export const taskMetadataSchema = z.object({
+  schemaVersion: z.literal(1),
+  acceptanceCriteria: z.array(z.string().trim().min(1).max(10_000)).max(100).optional(),
+  references: z.array(z.string().trim().min(1).max(2_048)).max(100).optional(),
+  priority: z.string().trim().min(1).max(32).optional(),
+  labels: z.array(z.string().trim().min(1).max(100)).max(100).optional(),
+  riskOverride: z.enum(['low', 'medium', 'high']).optional(),
+  strategy: z.enum(['manual', 'economy', 'balanced', 'quality', 'custom']).optional(),
+  manualRunner: runnerSchema.optional(),
+  manualModel: z.string().trim().min(1).max(200).optional(),
+  dependencies: z.array(z.string().trim().min(1).max(200)).max(100).optional(),
+  requestedBy: z.string().trim().min(1).max(200).optional(),
+  idempotencyKey: z.string().trim().min(1).max(200).optional(),
+});
+export type TaskMetadata = z.infer<typeof taskMetadataSchema>;
+
 export const stepStatusSchema = z.enum([
   'pending',
   'running',
@@ -297,6 +341,10 @@ export const runRecordSchema = z.object({
   /** What this run assessed (spec 2026-10-22-html-artifacts-and-impact, Q10). Absent on every
    *  ordinary task. */
   subject: runSubjectSchema.optional(),
+  /** Versioned intelligent-task fields (TASK-101). Absent on legacy and ordinary quick runs. */
+  taskMetadata: taskMetadataSchema.optional(),
+  /** Domain lifecycle kept separate from the stable execution status. */
+  phase: taskPhaseSchema.optional(),
   status: runStatusSchema,
   attentionRequest: webhookAttentionRequestSchema.optional(),
   completionReason: webhookCompletionReasonSchema.optional(),
@@ -1256,6 +1304,10 @@ export const createRunInputBaseSchema = z
     newBranch: z.boolean().optional(),
     /** The branch `newBranch` creates; omit for the namer's answer, else `cez/<id8>`. */
     branch: z.string().trim().min(1).max(200).optional(),
+    /** This run's fork/PR base. Separate from `branch`, which always names the task's own branch. */
+    baseBranch: z.string().trim().min(1).max(200).optional(),
+    /** Versioned intelligent-task fields; omitted by the legacy quick-task path. */
+    taskMetadata: taskMetadataSchema.optional(),
     /** true → a read-only Ask task (spec 2026-10-20-trunk-based-projects): runs in the repo
      *  checkout with read-only tools, takes no lease and never lands. */
     readOnly: z.boolean().optional(),

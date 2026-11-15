@@ -1060,6 +1060,10 @@ export interface StartRunInput {
    *  (spec 2026-10-19-repo-git-sync). `branch` names it; else the namer, else `cez/<id8>`. */
   newBranch?: boolean;
   branch?: string;
+  /** Per-run fork/PR base. Unlike `branch`, this never names the task's own working branch. */
+  baseBranch?: string;
+  /** Versioned intelligent-task fields (TASK-101); absent for the legacy quick-task flow. */
+  taskMetadata?: RunRecord['taskMetadata'];
   /** A read-only Ask task (spec 2026-10-20-trunk-based-projects): in place, read-only tools,
    *  no repo-root lease, never lands. Wins over `worktree`, `newBranch` and dispatch. */
   readOnly?: boolean;
@@ -2037,6 +2041,9 @@ export class RunManager {
       agentProfile: input.agentProfile,
       // Snapshotted only when on: an absent snapshot already means "this task never uses fallback".
       fallbackPolicy: ((policy) => (policy.enabled ? policy : undefined))(getAgentFallbackPolicySync(this.repoRoot)),
+      taskMetadata: input.taskMetadata,
+      phase: 'queued',
+      baseBranch: input.baseBranch,
       // The global inbox is the ceiling on the per-run flag (#471). Enforced here rather than
       // at the HTTP route because `cezar run`, the inbox's own "▶ Run" and variants all reach
       // startRun directly — a route-level gate would leave those writing todos.json.
@@ -6496,9 +6503,11 @@ export class RunManager {
     if (repo && switchInPlaceTo && !state.cancelled) {
       // Re-read HEAD: the lease wait may have let another in-place run move the checkout.
       const current = (await getRepoInfo(this.repoRoot))?.branch ?? repo.branch;
-      const base = await chooseForkBase(this.repoRoot, current, config.baseBranch, (message) =>
-        emit({ type: 'note', message }),
-      );
+      const base =
+        this.store.getRun(runId)?.baseBranch ??
+        (await chooseForkBase(this.repoRoot, current, config.baseBranch, (message) =>
+          emit({ type: 'note', message }),
+        ));
       const switched = await createOrSwitchBranch(repo.root, switchInPlaceTo, base);
       if (!switched.ok) {
         const error = `could not switch the checkout to ${switchInPlaceTo}: ${switched.error}`;

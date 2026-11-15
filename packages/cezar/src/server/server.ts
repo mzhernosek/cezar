@@ -5263,6 +5263,8 @@ export function createApp(deps: ServerDeps) {
         worktree: parsed.data.worktree,
         newBranch: parsed.data.newBranch,
         branch: parsed.data.branch,
+        baseBranch: parsed.data.baseBranch,
+        taskMetadata: parsed.data.taskMetadata,
         ...(parsed.data.readOnly ? { readOnly: true } : {}),
         ...(parsed.data.readOnly && parsed.data.enforceReadOnly ? { enforceReadOnly: true } : {}),
         autonomous: parsed.data.autonomous,
