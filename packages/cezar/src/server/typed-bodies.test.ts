@@ -99,6 +99,9 @@ describe('every mutating route carries a typed body into AppType', () => {
     Assert<HasTypedBody<'/api/v1/workspace/skills-update/apply', '$post'>>,
     Assert<HasTypedBody<'/api/v1/workspace/self-update/channel', '$put'>>,
     Assert<HasTypedBody<'/api/v1/workspace/self-update/apply', '$post'>>,
+    // The routing simulator (ROUTE-205): its body is validated as middleware, so the typed
+    // client refuses a malformed simulation instead of sending one the server would guess at.
+    Assert<HasTypedBody<'/api/v1/routing/simulate', '$post'>>,
   ];
 
   type WorkspaceUiStatePutBody = Schema['/api/v1/workspace/ui-state']['$put']['input']['json'];

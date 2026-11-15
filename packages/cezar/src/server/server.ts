@@ -147,7 +147,7 @@ import {
   updateProjectInputSchema,
 } from '@open-mercato/cezar-contract';
 import { dispatchInputSchema, dispatchReportSchema } from '@open-mercato/cezar-contract';
-import { detectEnvironment } from '../core/backend-detect.ts';
+import { detectEnvironment, type BackendCheck } from '../core/backend-detect.ts';
 import { resolveCursorAgentBin } from '../core/cursor-bin.ts';
 import { resolveAntigravityBin } from '../core/antigravity-runner.ts';
 import { hostUsageSampler, type HostSampler } from '../core/host-usage.ts';
@@ -379,6 +379,7 @@ import { fetchGithub, fetchGithubChecks, fetchGithubComments, fetchGithubPrDiff,
 import { ensureLaunchKey } from './launch-key.ts';
 import { openInTerminal } from './open-in-terminal.ts';
 import { agentSetupRoutes } from './agent-setup-routes.ts';
+import { routingRoutes } from './routing-routes.ts';
 import type { InstallEnv } from './agent-setup.ts';
 import {
   agentCliRunner,
@@ -492,6 +493,12 @@ export interface ServerDeps {
    *  run `git`/`gh` (spec 2026-09-29-create-new-project). Defaults to real
    *  commands (or the `CEZ_DRY_RUN=1` fake); injected by tests. */
   projectCommandRunner?: CommandRunner;
+  /**
+   * Test seam: the environment probe the routing simulator (ROUTE-205) reads for backend
+   * availability. Defaults to the health snapshot's own checks — the warm cache the cockpit
+   * already pays for — so a simulation never spawns the CLIs a second time.
+   */
+  backendProbes?: () => Promise<readonly BackendCheck[]>;
   /** Host-wide model discovery service. Tests inject a deterministic adapter. */
   modelCatalog?: RunnerModelCatalog;
   /** Host-wide provider authentication discovery. Tests inject deterministic probes. */
@@ -8303,9 +8310,19 @@ export function createApp(deps: ServerDeps) {
     ...(deps.agentSetupProbeEnv ? { probeEnv: deps.agentSetupProbeEnv } : {}),
   });
 
+  // ---- chained family: the routing simulator (project-scoped) -------------
+  // ROUTE-205: "what would routing decide for this task?" — and nothing else. It reuses the
+  // health snapshot's probe results (the warm cache the cockpit already pays for), so a
+  // simulation never spawns the agent CLIs a second time, and it starts no run, no agent and
+  // no git operation.
+  const routingSimulatorRoutes = routingRoutes({
+    probes: deps.backendProbes ?? (async () => (await readHealth()).checks),
+  });
+
   const v1 = new Hono<ProjectApiEnv>()
     .use('*', resolveProjectScope)
     .route('/', launchKeyRoutes)
+    .route('/', routingSimulatorRoutes)
     .route('/', skillsRoutes)
     .route('/', uiStateRoutes)
     .route('/', workflowsRoutes)

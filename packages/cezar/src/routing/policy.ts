@@ -40,16 +40,29 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { TaskMetadata } from '@open-mercato/cezar-contract';
+import {
+  routingAutoStrategySchema,
+  routingPolicyTraceEntrySchema,
+  routingResolutionSchema,
+  routingStrategySchema,
+} from '@open-mercato/cezar-contract';
 import type { RunnerId } from '../core/agent-runner.ts';
 import { AGENT_MODELS_LOCKED_ERROR, agentModelsLocked } from '../core/agent-model-policy.ts';
 import { workspaceConfigPath } from '../paths.ts';
 
-/** The strategy set is the contract's own (TASK-101); the type is derived, never re-declared. */
-export type RoutingStrategy = NonNullable<TaskMetadata['strategy']>;
+/**
+ * The strategy set is the contract's own (TASK-101); the type is derived, never re-declared.
+ *
+ * The DEFINITION moved to the contract (`routingStrategySchema`) when the simulator's HTTP
+ * surface arrived (ROUTE-205): the API, the router and the cockpit must agree on which
+ * strategies exist, and one vocabulary is how they agree. It is re-exported here so every
+ * existing caller keeps importing it from where it always did.
+ */
+export type RoutingStrategy = z.infer<typeof routingStrategySchema>;
 
 /** The strategies routing may choose for; `manual` keeps the pre-routing path. */
-export const AUTO_STRATEGIES = ['economy', 'balanced', 'quality', 'custom'] as const;
-export type AutoStrategy = Extract<RoutingStrategy, (typeof AUTO_STRATEGIES)[number]>;
+export const AUTO_STRATEGIES = routingAutoStrategySchema.options;
+export type AutoStrategy = z.infer<typeof routingAutoStrategySchema>;
 
 export function isAutoStrategy(strategy: RoutingStrategy | undefined): strategy is AutoStrategy {
   return strategy !== undefined && (AUTO_STRATEGIES as readonly RoutingStrategy[]).includes(strategy);
@@ -59,7 +72,7 @@ export function isAutoStrategy(strategy: RoutingStrategy | undefined): strategy 
 export const routingPolicyConfigSchema = z
   .object({
     enabled: z.boolean().optional(),
-    strategy: z.enum(['manual', 'economy', 'balanced', 'quality', 'custom']).optional(),
+    strategy: routingStrategySchema.optional(),
   })
   .passthrough();
 export type RoutingPolicyConfig = z.infer<typeof routingPolicyConfigSchema>;
@@ -68,38 +81,20 @@ export type RoutingPolicyConfig = z.infer<typeof routingPolicyConfigSchema>;
 export const ROUTING_ENV = 'CEZ_ROUTING';
 
 /** Where a decision came from — the config file, env, the task, the workflow, or the built-in default. */
-export type PolicyLayer = 'env' | 'task' | 'workflow' | 'project' | 'global' | 'builtin';
+export type PolicyLayer = z.infer<typeof routingPolicyTraceEntrySchema>['layer'];
 
-export interface PolicyTraceEntry {
-  field: 'enabled' | 'strategy' | 'model' | 'workflow';
-  layer: PolicyLayer;
-  value: string;
-}
+/** One trace entry — the contract's own shape (ROUTE-205 moved it there). */
+export type PolicyTraceEntry = z.infer<typeof routingPolicyTraceEntrySchema>;
 
 /**
  * What routing should do. `disabled` and `manual` BOTH mean "keep the existing
  * pre-routing path" — the distinction is only the reason, for the decision
  * history UX-601 will show. `auto` is the resolution ROUTE-204 consumes.
+ *
+ * The shape is the contract's (`routingResolutionSchema`), so the simulator's HTTP answer and
+ * this resolver can never describe two different things.
  */
-export type RoutingResolution =
-  | { mode: 'disabled'; reason: string; trace: PolicyTraceEntry[] }
-  | { mode: 'error'; error: string; trace: PolicyTraceEntry[] }
-  | {
-      mode: 'manual';
-      /** The task's explicit selection when it made one; absent means today's backend choice stands. */
-      runner?: RunnerId;
-      model?: string;
-      trace: PolicyTraceEntry[];
-    }
-  | {
-      mode: 'auto';
-      strategy: AutoStrategy;
-      /** `agentModelsLocked` — routing picks a backend only; the model stays the backends' own. */
-      modelLocked: boolean;
-      /** A workflow step's explicit runner/model outranks the router's pick (gap analysis). */
-      workflowOverride?: { runner?: RunnerId; model?: string };
-      trace: PolicyTraceEntry[];
-    };
+export type RoutingResolution = z.infer<typeof routingResolutionSchema>;
 
 export interface RoutingPolicyInput {
   /** `CEZ_ROUTING`: exact `1` enables globally, exact `0` is the hard off. */

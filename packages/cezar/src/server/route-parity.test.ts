@@ -146,11 +146,17 @@ describe('project-route alias parity (unprefixed vs /api/v1/p/<boot> vs /api/v1/
    *  automations export stamps its own `exportedAt` the same way. */
   const stripTimestamps = (body: string): string => body.replace(/\d{4}-\d{2}-\d{2}T[0-9:.]+Z/g, '<ts>');
 
+  /** The routing simulator (ROUTE-205) stamps its answer with epoch
+   *  milliseconds (`decidedAt`, `simulatedAt`), so two back-to-back calls
+   *  differ by the clock alone — route-inherent, not alias drift. */
+  const stripEpochMillis = (body: string): string => body.replace(/\b1\d{12}\b/g, '<ts>');
+
   /** Assert the three spellings of `path` answer byte-identically. Requests
    *  run sequentially so per-route caches can never race the comparison. */
   const expectParity = async (path: string, init?: () => RequestInit | undefined): Promise<void> => {
     const stamped = path.startsWith('/github') || path === '/automations/export';
-    const normalize = stamped ? stripTimestamps : (body: string): string => body;
+    const normalize =
+      path === '/routing/simulate' ? stripEpochMillis : stamped ? stripTimestamps : (body: string): string => body;
     const [a, b, c] = spellings(bootId, path);
     const unprefixed = await answer(a, init?.());
     const scoped = await answer(b, init?.());
@@ -261,6 +267,9 @@ describe('project-route alias parity (unprefixed vs /api/v1/p/<boot> vs /api/v1/
     await expectParity('/artifacts?subject=pr:42');
     await expectParity('/artifacts?subject=spec:.ai/specs/x.md');
     await expectParity('/assets');
+    // The routing simulator (ROUTE-205): the same answer under all three spellings, apart
+    // from the clock it stamps the decision with.
+    await expectParity('/routing/simulate', json('POST', { task: 'document the endpoint', strategy: 'balanced' }));
   });
 
   /** Read one SSE response until its first ping, then hang up. */

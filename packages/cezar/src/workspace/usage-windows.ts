@@ -31,6 +31,23 @@ export function loadUsageWindows(binding: UsageAccountBinding): UsageWindowsSnap
   return read(path).find((s) => sameLocation(s.binding, binding) && s.binding.identity === binding.identity) ?? null;
 }
 
+/**
+ * The newest snapshot for a LOCATION (provider + account + profile folder), whatever identity it
+ * was bound to.
+ *
+ * `loadUsageWindows` demands an exact identity match, which is right for a HOLD (a different
+ * login must never inherit another's block) but too strict for a READ that only wants to show what
+ * is known about an account — ROUTE-205's simulator reports the quota it can see, and says
+ * "unknown" when it can see none. The location still has to match exactly: another account's
+ * windows are never this one's.
+ */
+export function latestUsageWindowsFor(binding: Omit<UsageAccountBinding, 'identity'>): UsageWindowsSnapshot | null {
+  const path = join(cezarHomeDir(), 'usage-windows.json');
+  const matches = read(path).filter((s) => sameLocation(s.binding, binding));
+  if (matches.length === 0) return null;
+  return matches.reduce((newest, snapshot) => (snapshot.observedAt > newest.observedAt ? snapshot : newest));
+}
+
 /** Merge partial observations by window id; explicit null resets clear old data. */
 export function mergeUsageWindows(previous: UsageWindowsSnapshot | null, incoming: UsageWindowsSnapshot): UsageWindowsSnapshot {
   if (!previous || !sameLocation(previous.binding, incoming.binding)) return incoming;

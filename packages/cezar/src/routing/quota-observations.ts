@@ -24,14 +24,20 @@ import { classifyAgentFailure } from '../core/agent-failure-class.ts';
 import { isUsageExhaustion, isUsageLimitMessage, parseUsageLimit } from '../core/usage-limit.ts';
 import { isUsageWindowBlocking } from '../workspace/usage-windows.ts';
 import type { UsageWindowsSnapshot, UsageWindow } from '@open-mercato/cezar-contract';
+import {
+  routingQuotaReliabilitySchema,
+  routingQuotaSourceSchema,
+  routingQuotaStateSchema,
+} from '@open-mercato/cezar-contract';
 
 /**
- * The closed vocabularies as zod schemas, so the decision journal (ROUTE-204)
- * re-uses the ONE definition instead of re-declaring the unions.
+ * The closed vocabularies as zod schemas, so the decision journal (ROUTE-204) and the simulator
+ * (ROUTE-205) re-use the ONE definition instead of re-declaring the unions. The definition lives
+ * in the contract, because the HTTP surface reports the same vocabulary.
  */
-export const quotaStateSchema = z.enum(['available', 'throttled', 'exhausted', 'auth', 'unknown']);
-export const quotaSourceSchema = z.enum(['agent-failure-classifier', 'usage-windows', 'none']);
-export const quotaReliabilitySchema = z.enum(['confirmed', 'reported', 'unknown']);
+export const quotaStateSchema = routingQuotaStateSchema;
+export const quotaSourceSchema = routingQuotaSourceSchema;
+export const quotaReliabilitySchema = routingQuotaReliabilitySchema;
 
 /** What the router may admit/defer on. `auth` is the account's state, not a quota one. */
 export type QuotaState = z.infer<typeof quotaStateSchema>;

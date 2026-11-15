@@ -1,0 +1,231 @@
+import { z } from 'zod';
+
+import { runnerSchema } from './health.ts';
+
+/**
+ * The routing contract (ROUTE-201..207, ROUTE-205).
+ *
+ * Every shape the router, the classifier, the policy resolver and the simulator speak lives HERE,
+ * once: the service modules (`packages/cezar/src/routing/*`) import these schemas and re-export
+ * them, so the HTTP surface, the decision journal and the cockpit all read the SAME definition.
+ * A second copy of a decision shape is exactly the drift the contract package exists to remove —
+ * and the simulator's answer has to be byte-comparable with the live router's decision, which is
+ * only true if both are the same schema.
+ *
+ * The vocabularies are the ones the product already speaks: the risk classes are the task
+ * metadata's `riskOverride` (TASK-101), the strategies are `taskMetadata.strategy`, and the
+ * runner ids are the contract's own `runnerSchema`.
+ */
+
+/** The risk classes — the same closed set as `taskMetadata.riskOverride` (TASK-101). */
+export const routingRiskClassSchema = z.enum(['low', 'medium', 'high']);
+export type RoutingRiskClass = z.infer<typeof routingRiskClassSchema>;
+
+/** One classification rule that fired (or was considered and did not). */
+export const routingClassificationSignalSchema = z.object({
+  rule: z.string().min(1),
+  risk: routingRiskClassSchema,
+  /** The exact input fragment that triggered the rule, when it fired. */
+  matched: z.string().optional(),
+});
+export type RoutingClassificationSignal = z.infer<typeof routingClassificationSignalSchema>;
+
+/** How a classification was reached — rules, a classifier answer, or rules after one failed. */
+export const routingClassificationSourceSchema = z.enum(['rules', 'classifier', 'classifier-fallback']);
+
+/** The classification the router reads the risk class from (ROUTE-202). */
+export const routingClassificationSchema = z.object({
+  riskClass: routingRiskClassSchema,
+  source: routingClassificationSourceSchema,
+  signals: z.array(routingClassificationSignalSchema),
+  /** Why the classifier's answer was not used. Present only on `classifier-fallback`. */
+  fallbackReason: z.string().optional(),
+});
+export type RoutingClassification = z.infer<typeof routingClassificationSchema>;
+
+/** What the router may admit/defer on. `auth` is the account's state, not a quota one. */
+export const routingQuotaStateSchema = z.enum(['available', 'throttled', 'exhausted', 'auth', 'unknown']);
+export type RoutingQuotaState = z.infer<typeof routingQuotaStateSchema>;
+
+/** Where a quota observation came from — never a source without a name. */
+export const routingQuotaSourceSchema = z.enum(['agent-failure-classifier', 'usage-windows', 'none']);
+export type RoutingQuotaSource = z.infer<typeof routingQuotaSourceSchema>;
+
+/** How confirmed a reading is: a parsed marker beats prose, prose beats nothing. */
+export const routingQuotaReliabilitySchema = z.enum(['confirmed', 'reported', 'unknown']);
+export type RoutingQuotaReliability = z.infer<typeof routingQuotaReliabilitySchema>;
+
+/** The strategies routing may choose for; `manual` keeps the pre-routing path. */
+export const routingStrategySchema = z.enum(['manual', 'economy', 'balanced', 'quality', 'custom']);
+export type RoutingStrategy = z.infer<typeof routingStrategySchema>;
+
+/** The subset of strategies the router picks under (`manual` never reaches it). */
+export const routingAutoStrategySchema = z.enum(['economy', 'balanced', 'quality', 'custom']);
+export type RoutingAutoStrategy = z.infer<typeof routingAutoStrategySchema>;
+
+/** One policy-trace entry — where a resolved field came from. */
+export const routingPolicyTraceEntrySchema = z.object({
+  field: z.enum(['enabled', 'strategy', 'model', 'workflow']),
+  layer: z.enum(['env', 'task', 'workflow', 'project', 'global', 'builtin']),
+  value: z.string(),
+});
+export type RoutingPolicyTraceEntry = z.infer<typeof routingPolicyTraceEntrySchema>;
+
+/**
+ * What routing should do for one task (ROUTE-203).
+ *
+ * `disabled` and `manual` BOTH mean "keep the existing pre-routing path" — the distinction is
+ * only the reason, for the decision history UX-601 shows. `auto` is the resolution the router
+ * consumes; `error` is a policy that cannot be honoured (a locked model), never a silent
+ * substitution.
+ */
+export const routingResolutionSchema = z.discriminatedUnion('mode', [
+  z.object({
+    mode: z.literal('disabled'),
+    reason: z.string(),
+    trace: z.array(routingPolicyTraceEntrySchema),
+  }),
+  z.object({
+    mode: z.literal('error'),
+    error: z.string(),
+    trace: z.array(routingPolicyTraceEntrySchema),
+  }),
+  z.object({
+    mode: z.literal('manual'),
+    /** The task's explicit selection when it made one; absent means today's backend choice stands. */
+    runner: runnerSchema.optional(),
+    model: z.string().optional(),
+    trace: z.array(routingPolicyTraceEntrySchema),
+  }),
+  z.object({
+    mode: z.literal('auto'),
+    strategy: routingAutoStrategySchema,
+    /** `agentModelsLocked` — routing picks a backend only; the model stays the backends' own. */
+    modelLocked: z.boolean(),
+    /** A workflow step's explicit runner/model outranks the router's pick. */
+    workflowOverride: z
+      .object({ runner: runnerSchema.optional(), model: z.string().optional() })
+      .optional(),
+    trace: z.array(routingPolicyTraceEntrySchema),
+  }),
+]);
+export type RoutingResolution = z.infer<typeof routingResolutionSchema>;
+
+/** One scored factor: `value` in 0..1 and whether it was measured at all. */
+export const routingFactorValueSchema = z.object({ value: z.number(), neutral: z.boolean() });
+export type RoutingFactorValue = z.infer<typeof routingFactorValueSchema>;
+
+/** The quota reading behind a candidate's headroom factor. */
+export const routingQuotaReadingSchema = z.object({
+  state: routingQuotaStateSchema,
+  source: routingQuotaSourceSchema,
+  reliability: routingQuotaReliabilitySchema,
+});
+export type RoutingQuotaReading = z.infer<typeof routingQuotaReadingSchema>;
+
+/** A candidate that survived filtering, ranked — the decision keeps the whole list. */
+export const routingCandidateSchema = z.object({
+  backend: runnerSchema,
+  model: z.string().optional(),
+  accountId: z.string().optional(),
+  score: z.number(),
+  factors: z.object({
+    cost: routingFactorValueSchema,
+    reliability: routingFactorValueSchema,
+    latency: routingFactorValueSchema,
+    quotaHeadroom: routingFactorValueSchema,
+  }),
+  quota: routingQuotaReadingSchema.optional(),
+});
+export type RoutingCandidate = z.infer<typeof routingCandidateSchema>;
+
+/** A candidate that did NOT survive filtering, and why — never silently dropped. */
+export const routingExcludedCandidateSchema = z.object({
+  /** The raw id: an unknown backend string must still be diagnosable in the record. */
+  backend: z.string(),
+  model: z.string().optional(),
+  accountId: z.string().optional(),
+  reason: z.string().min(1),
+});
+export type RoutingExcludedCandidate = z.infer<typeof routingExcludedCandidateSchema>;
+
+/**
+ * The versioned decision record (ROUTE-204) — the journal's unit and the simulator's answer.
+ * Deliberately carries NO task text and NO secret-bearing field: ids, versions, scores and
+ * reasons only.
+ */
+export const routingDecisionSchema = z.object({
+  version: z.number().int(),
+  taskId: z.string().min(1),
+  decidedAt: z.number(),
+  strategy: routingAutoStrategySchema,
+  riskClass: routingRiskClassSchema,
+  classificationSource: routingClassificationSourceSchema,
+  modelLocked: z.boolean(),
+  workflowOverride: z
+    .object({ runner: runnerSchema.optional(), model: z.string().optional() })
+    .optional(),
+  policyTrace: z.array(routingPolicyTraceEntrySchema).optional(),
+  /** Ranked best-first; a suffix of the input order is never observable here. */
+  eligible: z.array(routingCandidateSchema),
+  excluded: z.array(routingExcludedCandidateSchema),
+  choice: routingCandidateSchema.nullable(),
+  reasons: z.array(z.string().min(1)),
+  blockedReason: z.literal('NO_ELIGIBLE_AGENT').optional(),
+});
+export type RoutingDecision = z.infer<typeof routingDecisionSchema>;
+
+/**
+ * The simulator's request (ROUTE-205): the task text plus the choices a task would carry.
+ *
+ * `strategy` is the TASK's own strategy (TASK-101's `taskMetadata.strategy`), so asking for
+ * `balanced` simulates exactly what an Auto task with that strategy resolves to — including the
+ * fact that an explicit task strategy is what ENABLES auto for that task.
+ */
+export const routingSimulateRequestSchema = z.object({
+  task: z.string().trim().min(1).max(20_000),
+  strategy: routingAutoStrategySchema.optional(),
+  riskOverride: routingRiskClassSchema.optional(),
+  labels: z.array(z.string().trim().min(1).max(100)).max(100).optional(),
+  /** The task's manual selection — simulated as `manualRunner`/`manualModel`. */
+  manualRunner: runnerSchema.optional(),
+  manualModel: z.string().trim().min(1).max(200).optional(),
+  /** The workflow step's explicit choice — it outranks the router's pick. */
+  workflowRunner: runnerSchema.optional(),
+  workflowModel: z.string().trim().min(1).max(200).optional(),
+});
+export type RoutingSimulateRequest = z.infer<typeof routingSimulateRequestSchema>;
+
+/** One backend the simulator could have chosen, with the fact that made it (un)usable. */
+export const routingSimulationCandidateSchema = z.object({
+  backend: runnerSchema,
+  available: z.boolean(),
+  version: z.string().optional(),
+  /** Why the CLI was not detected — the probe's own hint, never invented. */
+  hint: z.string().optional(),
+  quota: routingQuotaReadingSchema.optional(),
+});
+export type RoutingSimulationCandidate = z.infer<typeof routingSimulationCandidateSchema>;
+
+/**
+ * The simulator's answer (ROUTE-205): the SAME decision the router would make, plus the
+ * classification it was made from and the candidate field it was made over.
+ *
+ * `decision` is null exactly when the resolution was not `auto` — a disabled, manual or
+ * errored policy keeps today's path, and there is no decision to report.
+ */
+export const routingSimulationSchema = z.object({
+  status: z.enum(['selected', 'blocked', 'passthrough']),
+  mode: z.enum(['auto', 'manual', 'disabled', 'error']),
+  /** Why routing did not run (disabled) or which manual choice stands. */
+  reason: z.string().optional(),
+  strategy: routingAutoStrategySchema.optional(),
+  classification: routingClassificationSchema,
+  decision: routingDecisionSchema.nullable(),
+  /** The candidate field the answer was made over, in registry order. */
+  candidates: z.array(routingSimulationCandidateSchema),
+  /** The router's policy version — the number the decision record carries. */
+  routerVersion: z.number().int(),
+  simulatedAt: z.number(),
+});
+export type RoutingSimulation = z.infer<typeof routingSimulationSchema>;

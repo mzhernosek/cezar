@@ -28,19 +28,19 @@
  * queue (ROUTE-206) and the simulator (ROUTE-205) cannot disagree.
  */
 
-import { runnerSchema } from '@open-mercato/cezar-contract';
+import {
+  routingCandidateSchema,
+  routingDecisionSchema,
+  routingExcludedCandidateSchema,
+  routingFactorValueSchema,
+  type RoutingDecision,
+} from '@open-mercato/cezar-contract';
 import { z } from 'zod';
 import { isRunnerId, type RunnerId } from '../core/agent-runner.ts';
 import { capabilitySignal, type BackendCapabilities } from './capability-registry.ts';
-import { AUTO_STRATEGIES, type AutoStrategy, type RoutingResolution } from './policy.ts';
-import {
-  quotaReliabilitySchema,
-  quotaSourceSchema,
-  quotaStateSchema,
-  quotaWindowReset,
-  type QuotaObservation,
-} from './quota-observations.ts';
-import { riskClassSchema, type TaskClassification } from './task-classifier.ts';
+import { type AutoStrategy, type RoutingResolution } from './policy.ts';
+import { quotaWindowReset, type QuotaObservation } from './quota-observations.ts';
+import { type TaskClassification } from './task-classifier.ts';
 
 /**
  * Bumped when the ranking semantics or the weight table change, so a journaled
@@ -68,70 +68,24 @@ export const STRATEGY_WEIGHTS: Record<AutoStrategy, Record<ScoreFactor, number>>
   custom: { cost: 0.25, reliability: 0.25, latency: 0.25, quotaHeadroom: 0.25 },
 };
 
-const factorValueSchema = z.object({ value: z.number(), neutral: z.boolean() });
+const factorValueSchema = routingFactorValueSchema;
 export type FactorValue = z.infer<typeof factorValueSchema>;
 
 /** A candidate that survived filtering, ranked — the journal keeps the whole list. */
-const routedCandidateSchema = z.object({
-  backend: runnerSchema,
-  model: z.string().optional(),
-  accountId: z.string().optional(),
-  score: z.number(),
-  factors: z.object({
-    cost: factorValueSchema,
-    reliability: factorValueSchema,
-    latency: factorValueSchema,
-    quotaHeadroom: factorValueSchema,
-  }),
-  /** The quota reading behind `factors.quotaHeadroom`, for the decision record. */
-  quota: z
-    .object({ state: quotaStateSchema, source: quotaSourceSchema, reliability: quotaReliabilitySchema })
-    .optional(),
-});
+const routedCandidateSchema = routingCandidateSchema;
 export type RoutedCandidate = z.infer<typeof routedCandidateSchema>;
 
 /** A candidate that did NOT survive filtering, and why — never silently dropped. */
-const excludedCandidateSchema = z.object({
-  /** The raw id: an unknown backend string must still be diagnosable in the record. */
-  backend: z.string(),
-  model: z.string().optional(),
-  accountId: z.string().optional(),
-  reason: z.string().min(1),
-});
+const excludedCandidateSchema = routingExcludedCandidateSchema;
 export type ExcludedCandidate = z.infer<typeof excludedCandidateSchema>;
 
-/** One policy-trace entry — mirrors `PolicyTraceEntry` (ROUTE-203) for persistence. */
-const policyTraceEntrySchema = z.object({
-  field: z.enum(['enabled', 'strategy', 'model', 'workflow']),
-  layer: z.enum(['env', 'task', 'workflow', 'project', 'global', 'builtin']),
-  value: z.string(),
-});
-
 /**
- * The versioned decision record — the journal's unit. Deliberately carries NO
- * task text and NO secret-bearing field: ids, versions, scores and reasons only
- * (the classification's matched fragments stay out with it).
+ * The versioned decision record — the journal's unit and the simulator's answer. The shape is
+ * the contract's (`routingDecisionSchema`), so the HTTP surface cannot describe a decision
+ * record the router does not produce.
  */
-export const routingDecisionSchema = z.object({
-  version: z.number().int(),
-  taskId: z.string().min(1),
-  decidedAt: z.number(),
-  strategy: z.enum(AUTO_STRATEGIES),
-  riskClass: riskClassSchema,
-  classificationSource: z.enum(['rules', 'classifier', 'classifier-fallback']),
-  modelLocked: z.boolean(),
-  workflowOverride: z
-    .object({ runner: runnerSchema.optional(), model: z.string().optional() })
-    .optional(),
-  policyTrace: z.array(policyTraceEntrySchema).optional(),
-  /** Ranked best-first; a suffix of the input order is never observable here. */
-  eligible: z.array(routedCandidateSchema),
-  excluded: z.array(excludedCandidateSchema),
-  choice: routedCandidateSchema.nullable(),
-  reasons: z.array(z.string().min(1)),
-  blockedReason: z.literal('NO_ELIGIBLE_AGENT').optional(),
-});
-export type RoutingDecision = z.infer<typeof routingDecisionSchema>;
+export { routingDecisionSchema };
+export type { RoutingDecision };
 
 /** Optional measured factors: 0..1, higher is better; absent = neutral. */
 export interface RouterCandidateObservations {

@@ -115,6 +115,7 @@ import {
   type TaskSource,
 } from './new-task-form'
 import { parseNewTaskParams } from './new-task-params'
+import { RoutingSimulator } from './routing-simulator'
 import { trackMessageSent, trackTaskScheduled } from '@/lib/telemetry'
 
 // Keep recovery across route changes and reloads in this tab. Storage can be unavailable;
@@ -1192,6 +1193,10 @@ export function NewTaskRoute() {
             for limits.
           </p>
         ) : null}
+
+        {/* The dry-run routing preview (ROUTE-205): what routing WOULD pick for this text,
+            answered before the task starts — and starting nothing. */}
+        {draft.text.trim().length > 0 ? <RoutingSimulator task={draft.text} /> : null}
 
         <ComposerTips
           anchorRoot={tipsRoot}

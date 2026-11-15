@@ -17,29 +17,29 @@
  */
 
 import { z } from 'zod';
-import type { TaskMetadata } from '@open-mercato/cezar-contract';
+import {
+  routingClassificationSchema,
+  routingClassificationSignalSchema,
+  routingRiskClassSchema,
+  type TaskMetadata,
+} from '@open-mercato/cezar-contract';
 
-/** The risk classes — the same closed set as `taskMetadata.riskOverride` (TASK-101). */
-export const riskClassSchema = z.enum(['low', 'medium', 'high']);
+/**
+ * The risk classes — the same closed set as `taskMetadata.riskOverride` (TASK-101).
+ *
+ * The DEFINITION lives in the contract (`routingRiskClassSchema`): the HTTP surface, the decision
+ * journal and the cockpit must all read one risk vocabulary, or a decision the router writes and
+ * a decision the API returns stop being comparable. The schema is re-exported here so the
+ * classifier's own callers keep importing it from where they always did.
+ */
+export const riskClassSchema = routingRiskClassSchema;
 export type RiskClass = z.infer<typeof riskClassSchema>;
 
 /** One rule that fired (or was considered and did not), for the decision trace. */
-export const classificationSignalSchema = z.object({
-  rule: z.string().min(1),
-  risk: riskClassSchema,
-  /** The exact input fragment that triggered the rule, when it fired. */
-  matched: z.string().optional(),
-});
+export const classificationSignalSchema = routingClassificationSignalSchema;
 export type ClassificationSignal = z.infer<typeof classificationSignalSchema>;
 
-export const taskClassificationSchema = z.object({
-  riskClass: riskClassSchema,
-  /** How the answer was reached — rules, a classifier answer, or rules after one failed. */
-  source: z.enum(['rules', 'classifier', 'classifier-fallback']),
-  signals: z.array(classificationSignalSchema),
-  /** Why the classifier's answer was not used. Present only on `classifier-fallback`. */
-  fallbackReason: z.string().optional(),
-});
+export const taskClassificationSchema = routingClassificationSchema;
 export type TaskClassification = z.infer<typeof taskClassificationSchema>;
 
 /** What a classifier turn is handed. Kept to text the run already owns. */

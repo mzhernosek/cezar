@@ -5,6 +5,7 @@ import { reasoningEffortSchema } from './agent.ts';
 import { webhookAttentionRequestSchema, webhookCompletionReasonSchema } from './webhooks.ts';
 import { worktreeLifecycleProjectionSchema } from './worktree-lifecycle.ts';
 import { runnerSchema } from './health.ts';
+import { routingStrategySchema } from './routing.ts';
 import { runSubjectSchema } from './artifacts.ts';
 import { referenceStatusSchema } from './github.ts';
 // The chain shapes belong to the workflows family; the run record embeds one, so this file
@@ -108,7 +109,7 @@ export const taskMetadataSchema = z.object({
   priority: z.string().trim().min(1).max(32).optional(),
   labels: z.array(z.string().trim().min(1).max(100)).max(100).optional(),
   riskOverride: z.enum(['low', 'medium', 'high']).optional(),
-  strategy: z.enum(['manual', 'economy', 'balanced', 'quality', 'custom']).optional(),
+  strategy: routingStrategySchema.optional(),
   manualRunner: runnerSchema.optional(),
   manualModel: z.string().trim().min(1).max(200).optional(),
   dependencies: z.array(z.string().trim().min(1).max(200)).max(100).optional(),

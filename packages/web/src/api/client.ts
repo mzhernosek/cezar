@@ -6,6 +6,7 @@ import type {
   LifecyclePreviewResponse, LifecycleActionInput, StartLifecycleRemovalInput,
 } from '@open-mercato/cezar-api-client'
 import { deferredAlreadyStartedSchema, trackerReadScope, resolveApiUrl, workspaceBrandingLogoResponseSchema } from '@open-mercato/cezar-api-client'
+import { routingSimulationSchema, type RoutingSimulateRequest, type RoutingSimulation } from '@open-mercato/cezar-api-client'
 import type {
   DetectedUrlsResponse,
   DiscoveredCommandsResponse,
@@ -1434,6 +1435,22 @@ export async function startImpact(input: StartImpactInput): Promise<StartImpactR
   return unwrap(
     await cez.api.v1.p[':projectId'].impact.$post({ param: { projectId: queryScope() }, json: input }),
     '/impact',
+  )
+}
+
+/**
+ * The routing simulator (ROUTE-205): what routing WOULD decide for this task.
+ *
+ * A dry run — the server starts no run, no agent and no git operation, and the answer is the
+ * router's own decision with its reasons. The response is validated against the contract's
+ * schema, so a body this cockpit does not understand is an error rather than a half-rendered
+ * answer.
+ */
+export async function simulateRouting(input: RoutingSimulateRequest): Promise<RoutingSimulation> {
+  return unwrapValidated(
+    await cez.api.v1.p[':projectId'].routing.simulate.$post({ param: { projectId: queryScope() }, json: input }),
+    '/routing/simulate',
+    routingSimulationSchema,
   )
 }
 
