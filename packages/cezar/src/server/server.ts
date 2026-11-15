@@ -211,6 +211,7 @@ import { getTeamSkillsCached, isSafeRef, refreshTeamSkills, safeRemoteFor, waitF
 import { appendHandoffHeartbeat, handoffProgressExcerpt, readHandoff } from '../handoff.ts';
 import { markStarted, onTodosChanged, readTodos, removeTodo, todoTaskText, type TodoItem } from '../todos.ts';
 import type { RunEvent, RunRecord, RunStatus, RunStore } from '../runs/store.ts';
+import { TaskDependencyCycleError } from '../runs/task-dependencies.ts';
 import { artifactsDir } from '../runs/store.ts';
 import { artifactsCdnEnabled, existingVersionDir, findArtifact, scanArtifacts } from '../runs/artifacts.ts';
 import { artifactHeaders, artifactsBaseUrl, artifactsFrame, openArtifact, type ArtifactsBusPayload } from './artifacts.ts';
@@ -5277,16 +5278,22 @@ export function createApp(deps: ServerDeps) {
         ...(parsed.data.dispatch && capabilities().dispatch ? { dispatchIntent: parsed.data.dispatch } : {}),
         deviceSid: deviceSid(c.req.header('x-cezar-sid')),
       };
-      if (variants > 1) {
-        const runs = manager.startVariants(workflow, input, variants);
-        // The entry points at the first variant — the thread the composer navigates to.
-        const first = runs[0];
-        if (parsed.data.todoId && first) await noteTodoStarted(dataDir, parsed.data.todoId, first.id);
-        return c.json({ runs }, 201);
+      try {
+        if (variants > 1) {
+          const runs = manager.startVariants(workflow, input, variants);
+          // The entry points at the first variant — the thread the composer navigates to.
+          const first = runs[0];
+          if (parsed.data.todoId && first) await noteTodoStarted(dataDir, parsed.data.todoId, first.id);
+          return c.json({ runs }, 201);
+        }
+        const run = manager.startRun(workflow, input);
+        if (parsed.data.todoId) await noteTodoStarted(dataDir, parsed.data.todoId, run.id);
+        return c.json(run, 201);
+      } catch (error) {
+        // TASK-104: a task whose declared dependencies form a cycle never enters the queue.
+        if (error instanceof TaskDependencyCycleError) return c.json({ error: error.message }, 409);
+        throw error;
       }
-      const run = manager.startRun(workflow, input);
-      if (parsed.data.todoId) await noteTodoStarted(dataDir, parsed.data.todoId, run.id);
-      return c.json(run, 201);
     })
 
     .get('/runs/:id', (c) => {
@@ -5393,6 +5400,9 @@ export function createApp(deps: ServerDeps) {
       const outcome = await manager.startNow(id);
       if (outcome === 'not-queued') return c.json({ error: 'run is not queued' }, 409);
       if (outcome === 'held') return c.json({ error: 'the agent account is held by a usage limit' }, 409);
+      if (outcome === 'blocked') {
+        return c.json({ error: 'the task is waiting on a dependency it declared — cancel it, or let the predecessor finish' }, 409);
+      }
       return c.json({ started: true as const });
     })
 

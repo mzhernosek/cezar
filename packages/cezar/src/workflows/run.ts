@@ -101,6 +101,13 @@ import { getHeadCommit, getRepoInfo } from '../server/git.ts';
 import { loadWorkflows, newerCatalogWorkflow } from './load.ts';
 import type { QueuedMessage, RunRecord, RunStore, StepState } from '../runs/store.ts';
 import { artifactsDir } from '../runs/store.ts';
+import {
+  queuedTaskDependents,
+  taskDependencyBlocker,
+  taskDependencyCycle,
+  TaskDependencyCycleError,
+  taskDependencyIds,
+} from '../runs/task-dependencies.ts';
 import { artifactsPromptPart, scanArtifacts, watchArtifacts } from '../runs/artifacts.ts';
 import { backstopRender } from '../impact/publish.ts';
 // Task dispatch (spec 2026-09-10-dispatch). Every import below is inert unless the feature is
@@ -2065,6 +2072,16 @@ export class RunManager {
     // Persist the full definition so a queued run survives a restart (#367) —
     // ad-hoc "(planned)" chains exist nowhere else to re-resolve from.
     this.store.updateRun(run.id, { workflowDef: workflow });
+    // TASK-104: a dependency cycle never runs — every member waits on a
+    // predecessor that waits back. Checked at the manager boundary (CLI callers
+    // and the HTTP route alike) and only against what this run reaches: a cycle
+    // among records it does not reference is not its rejection. The just-created
+    // record is removed, so a rejected task leaves nothing behind.
+    const dependencyCycle = taskDependencyCycle(this.store.listRuns(), [run.id]);
+    if (dependencyCycle) {
+      this.store.deleteRun(run.id);
+      throw new TaskDependencyCycleError(dependencyCycle);
+    }
     // On the record, not only the input: restart recovery rebuilds the run from it.
     if (run.worktree === false && input.newBranch) {
       this.store.updateRun(run.id, { inPlaceBranch: true, ...(input.branch ? { branch: input.branch } : {}) });
@@ -2379,7 +2396,21 @@ export class RunManager {
         // Only pay for the config read when something is actually held: a queued record may name
         // no runner, and then the account it would use is the configured default.
         const defaultRunner = anyHold ? (await loadConfig(this.repoRoot)).defaultRunner : undefined;
+        // TASK-104: the dependency index is worth a full scan only when some task
+        // actually declared predecessors; a queue of legacy records skips it whole.
+        const allRuns = this.queue.length > 0 ? this.store.listRuns() : [];
+        const dependencyIndex = allRuns.some((run) => taskDependencyIds(run).length > 0)
+          ? new Map(allRuns.map((run) => [run.id, run]))
+          : undefined;
         const startable = (id: string): boolean => {
+          // TASK-104: the automatic queue admits a task only when every
+          // predecessor it declared has settled `done`. The same sweep is the
+          // wake — a predecessor's terminal transition pumps here, and the fresh
+          // record below says whether the waiter may go.
+          if (dependencyIndex) {
+            const queued = dependencyIndex.get(id);
+            if (queued && taskDependencyBlocker(queued, dependencyIndex)) return false;
+          }
           const queued = this.store.getRun(id);
           if (queued && anyHold && accountHeldFor(queued, holds, defaultRunner ?? 'claude', this.askingAccounts(), this.pendingJobs.get(id)?.workflow)) return false;
           // "Start now" goes over `maxParallel` on purpose, but a non-git root still runs one at a time.
@@ -4606,10 +4637,16 @@ export class RunManager {
    * into a closed window only fails it), so a held run is refused rather than marked to jump the
    * cap later, when nobody is looking.
    */
-  async startNow(runId: string): Promise<'started' | 'not-queued' | 'held'> {
+  async startNow(runId: string): Promise<'started' | 'not-queued' | 'held' | 'blocked'> {
     if (!this.queue.includes(runId)) return 'not-queued';
-    const holds = this.semaphore.accountHolds();
+    // TASK-104: "Start now" overrides the parallel caps, never a declared
+    // dependency — the predecessor's work is what this task would build on.
     const run = this.store.getRun(runId);
+    if (run && taskDependencyIds(run).length > 0) {
+      const byId = new Map(this.store.listRuns().map((entry) => [entry.id, entry]));
+      if (taskDependencyBlocker(run, byId)) return 'blocked';
+    }
+    const holds = this.semaphore.accountHolds();
     if (run && (holds.deadline.size > 0 || holds.inFlight.size > 0)) {
       const { defaultRunner } = await loadConfig(this.repoRoot);
       await this.refreshAccounts();
@@ -4633,7 +4670,45 @@ export class RunManager {
   cancel(runId: string): boolean {
     if (this.lifecycle.isBlocked(runId)) return false;
     this.cancelDescendants(runId, new Set([runId]));
-    return this.cancelOne(runId);
+    const cancelled = this.cancelOne(runId);
+    // TASK-104: cancel is terminal, so a queued task waiting on this one as a
+    // declared dependency would otherwise wait forever. It inherits the same
+    // terminal transition — transitively, since its own dependents now wait on it.
+    if (cancelled) this.cancelQueuedTaskDependents(runId);
+    return cancelled;
+  }
+
+  /**
+   * The dependency half of a cancel cascade (TASK-104): queued tasks that declared
+   * the cancelled run — directly or through a chain that is now terminal too —
+   * can never run, so each inherits the transition with its own reason line.
+   */
+  private cancelQueuedTaskDependents(runId: string): void {
+    const terminal = new Set([runId]);
+    const frontier = [runId];
+    for (const id of frontier) {
+      for (const dependent of queuedTaskDependents(this.store.listRuns(), id)) {
+        if (terminal.has(dependent)) continue;
+        terminal.add(dependent);
+        if (!this.cancelOne(dependent)) continue;
+        this.store.appendEvent(dependent, {
+          type: 'lifecycle',
+          message: `dependency "${id}" was cancelled — the task can no longer run`,
+        });
+        frontier.push(dependent);
+      }
+    }
+  }
+
+  /**
+   * TASK-104: a predecessor settled `done` after the terminal pump had already
+   * fired — a review accepted once its session let go, a landed accept. Every
+   * settle reached inside `dropActive` pumps through `releaseSlot()`; these
+   * after-the-park accepts do not, so the queued dependents are nudged here.
+   * `release()` only sweeps the queues, it does not need a slot to have freed.
+   */
+  private wakeTaskDependents(): void {
+    this.releaseSlot();
   }
 
   /** One run's cancellation, with no regard for a hierarchy — what `cancel` has always done. */
@@ -5288,6 +5363,7 @@ export class RunManager {
     if (run?.status === 'review' && !this.isActive(runId)) {
       this.store.updateRun(runId, { status: 'done', completionReason: 'accepted' });
       this.store.appendEvent(runId, { type: 'lifecycle', message: 'review accepted — finished without a PR' });
+      this.wakeTaskDependents();
       return true;
     }
     return false;
@@ -9097,6 +9173,7 @@ export class RunManager {
     if (run.status !== 'done') {
       this.store.updateRun(runId, { status: 'done', completionReason: 'accepted', error: undefined });
       this.store.appendEvent(runId, { type: 'lifecycle', message: 'changes landed' });
+      this.wakeTaskDependents();
     }
     return landAnswer(outcome, base, false);
   }
@@ -9112,6 +9189,7 @@ export class RunManager {
     if (!policy) {
       this.store.updateRun(runId, { status: 'done', completionReason: 'accepted' });
       this.store.appendEvent(runId, { type: 'lifecycle', message: 'review accepted — finished without a PR' });
+      this.wakeTaskDependents();
       return;
     }
     if (this.repoRootBusy > 0) {
@@ -9138,6 +9216,7 @@ export class RunManager {
     }
     this.store.updateRun(runId, { status: 'done', completionReason: 'accepted' });
     this.store.appendEvent(runId, { type: 'lifecycle', message: 'review accepted — changes landed' });
+    this.wakeTaskDependents();
   }
 
   /**
