@@ -6,7 +6,7 @@
   <h1>Cezar - orchestrate hundreds of AI coding agents, 24/7.</h1>
 </div>
 
-This repository is an independent fork of [Cezar](https://github.com/open-mercato/cezar), originally developed by Patryk Lewczuk. The fork tracks its changes separately. See the [upstream baseline](UPSTREAM.md) and [routing roadmap](tasks/README.md).
+This project is an independent, modified fork of Cezar by Patryk Lewczuk. It is not an official release of the upstream project. See [Based on Cezar](#based-on-cezar).
 
 <p align="center">
   <a href="https://www.youtube.com/watch?v=nNLJm9gArnE">Demo</a>&nbsp;·
@@ -16,7 +16,7 @@ This repository is an independent fork of [Cezar](https://github.com/open-mercat
 </p>
 
 <p align="center">
-  English | <a href="README.zh-CN.md">简体中文</a> | <a href="README.zh-TW.md">繁體中文</a>
+  English | <a href="README.ru.md">Русский</a> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.zh-TW.md">繁體中文</a>
 </p>
 
 > Compatibility note: GitHub list rows may omit `body` in the next minor release. Consumers should
@@ -25,8 +25,8 @@ This repository is an independent fork of [Cezar](https://github.com/open-mercat
 <div align="center">
   <h2>
     One control center for Claude Code, Codex, OpenCode and other coding agents.<br />
-    Run agents locally or on a VPS, automate multi-step workflows,<br />
-    and let them keep working while you're away.
+    Route each task to the right agent, automate review into <code>dev</code>,<br />
+    and keep production releases under human control.
   </h2>
 </div>
 
@@ -73,6 +73,17 @@ This repository is an independent fork of [Cezar](https://github.com/open-mercat
 - 🌳&nbsp;Agents can delegate independent work to child tasks, each in its own worktree, and receive their reports in the parent session.
 - 🎫&nbsp;Connect **Jira or Linear** to browse issues and launch tasks from your project tracker.
 - 💾&nbsp;No database. Everything is saved as plain files in `.ai/cezar/`.
+
+### This fork adds
+
+Intelligent AI development on top of upstream Cezar. New capabilities stay **opt-in**; with them off, upstream behavior is unchanged. Rollout is tracked in the [routing roadmap](tasks/README.md).
+
+- 🧭&nbsp;**Intelligent routing** — strategies `Auto` / `Economy` / `Balanced` / `Quality` / `Manual` classify the task and pick an eligible runner and model from what is actually installed, with a saved explanation of why.
+- 📋&nbsp;**Richer task intake** — priority, risk, acceptance criteria, dependencies and a configurable integration branch (`dev` / `develop` or your own) before the run starts.
+- 🔀&nbsp;**PR pipeline** — feature branch → draft PR against the integration branch → CI checks + independent AI review → bounded auto-fix loop on the same branch.
+- 🛡️&nbsp;**Opt-in auto-merge to `dev`** — fail-closed gates on exact head SHA, required checks and review; never merges to production by default and never bypasses branch protection.
+- 🚀&nbsp;**Human-controlled releases** — staging can deploy from `dev`; production needs an explicit approval of a concrete commit SHA by a trusted CI/CD path. Agents never hold production deploy credentials.
+- 📉&nbsp;**Honest quotas** — reported usage, observed exhaustion and estimates stay labeled; unknown remains unknown. No paid overage unless you turn it on.
 
 ## Screenshots
 
@@ -232,6 +243,19 @@ git clone --branch feature/ai-routing https://github.com/mzhernosek/cezar.git &&
 npm ci
 npm run dev
 ```
+
+## Based on Cezar
+
+This project is an independent, modified fork of [Cezar](https://github.com/open-mercato/cezar) by Patryk Lewczuk. It is not an official release of the upstream project.
+
+Upstream remains MIT-licensed. The original copyright notice and full license text are preserved in [LICENSE](LICENSE). Attribution and the fork's scope of changes are in [NOTICE.md](NOTICE.md). Current differences are listed in [CHANGELOG.fork.md](CHANGELOG.fork.md); in short:
+
+- Extends upstream toward intelligent routing, a protected PR/review/merge path into `dev`, and human-gated production releases (see [This fork adds](#this-fork-adds) and the [routing roadmap](tasks/README.md)).
+- Origin, upstream baseline, license inventory, and the phased implementation plan are documented.
+- Fork CI covers the feature branch: workflow lint, dependency license inventory, and vulnerability audit.
+- Upstream npm snapshot publication stays limited to the upstream repository.
+
+This fork is maintained at [mzhernosek/cezar](https://github.com/mzhernosek/cezar). Run it from source under [Contributing](#contributing). Upstream baseline and sync notes live in [UPSTREAM.md](UPSTREAM.md).
 
 ## License
 

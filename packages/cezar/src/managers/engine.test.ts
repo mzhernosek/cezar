@@ -2391,7 +2391,9 @@ describe('ManagerEngine', () => {
       backend.scripts.push(say('Followed up.'));
       const done = run({ id: 'new-run', status: 'done', finishedAt: later(1) });
       first.taskChanged('alpha', dataDir(), done, () => undefined);
-      await vi.waitFor(() => expect(assistants(id)).toHaveLength(2), { timeout: 5_000 });
+      // Length alone races the empty streaming placeholder; wait for the follow-up text.
+      await vi.waitFor(() => expect(assistants(id).map((message) => message.taskReport?.state ?? message.text)).toEqual(['done', 'Followed up.']), { timeout: 5_000 });
+      await settled(first);
       await first.shutdown();
 
       // cezar was down while the task was continued and failed.
@@ -2401,7 +2403,12 @@ describe('ManagerEngine', () => {
       second.start();
       second.reconcileProject('alpha', dataDir(), runs);
       second.taskChanged('alpha', dataDir(), done, () => undefined);
-      await vi.waitFor(() => expect(assistants(id)).toHaveLength(4), { timeout: 5_000 });
+      await vi.waitFor(() => expect(assistants(id).map((message) => message.taskReport?.state ?? message.text)).toEqual([
+        'done',
+        'Followed up.',
+        'failed',
+        'It failed after the continue; I will retry it.',
+      ]), { timeout: 5_000 });
       await settled(second);
       expect(new ManagerStore(() => undefined).messages(id).filter((message) => message.kind === 'assistant').map((message) => message.kind === 'assistant' && (message.taskReport?.state ?? message.text)))
         .toEqual(['done', 'Followed up.', 'failed', 'It failed after the continue; I will retry it.']);
