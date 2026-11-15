@@ -7,6 +7,7 @@ import {
   isIdleClosed,
   type AttentionTone,
 } from '@/lib/attention'
+import { awaitsDecision, awaitsHuman, deliveryGateLabel, isInDelivery } from '@/lib/backlog-views'
 import { lastActivityAt } from '@/lib/task-groups'
 import { activeStepIndex, railProgress } from '@/routes/task-thread/step-rail'
 
@@ -17,14 +18,15 @@ import { activeStepIndex, railProgress } from '@/routes/task-thread/step-rail'
  */
 
 /** Why a row sits under "Needs you" — ordered: questions, review gate, waits, failures. */
-export type NeedsYouReason = 'question' | 'review' | 'budget' | 'waiting' | 'lifecycle' | 'failed'
+export type NeedsYouReason = 'question' | 'review' | 'gate' | 'budget' | 'waiting' | 'lifecycle' | 'failed'
 
 /** The one primary action per reason. */
-export type NeedsYouAction = 'answer' | 'review' | 'resume' | 'reply' | 'open' | 'retry'
+export type NeedsYouAction = 'answer' | 'review' | 'open' | 'resume' | 'reply' | 'retry'
 
 const REASON_RANK: Record<NeedsYouReason, number> = {
   question: 0,
   review: 1,
+  gate: 1,
   budget: 2,
   waiting: 2,
   lifecycle: 2,
@@ -34,6 +36,7 @@ const REASON_RANK: Record<NeedsYouReason, number> = {
 const REASON_ACTION: Record<NeedsYouReason, NeedsYouAction> = {
   question: 'answer',
   review: 'review',
+  gate: 'open',
   budget: 'resume',
   waiting: 'reply',
   lifecycle: 'open',
@@ -80,6 +83,9 @@ export function needsYouReason(run: RunRecord): NeedsYouReason | undefined {
   if (run.archived) return undefined
   if (run.worktreeLifecycle?.needsAttention) return 'lifecycle'
   if (isAwaitingAnswer(run)) return 'question'
+  // A task in a delivery gate (TASK-103) waits on a person even when the agent's own run is
+  // done: its PR is open, its merge is blocked. That is exactly what this board is for.
+  if (awaitsHuman(run)) return awaitsDecision(run) ? 'gate' : 'review'
   if (run.status === 'review') return 'review'
   if (run.status === 'waiting') return budgetStop(run) ? 'budget' : 'waiting'
   // A scheduled resume asks for nothing; an idle close is an outcome (#690), not a gate.
@@ -101,7 +107,11 @@ function needsYouRow(run: RunRecord, reason: NeedsYouReason): NeedsYouRow {
     case 'question':
       return { ...base, label: 'Asked a question' }
     case 'review':
-      return { ...base, label: 'Finished, waiting for review' }
+      // A delivery gate names what it waits for ("Pull request open, waiting for review"); a
+      // plain review gate keeps the old wording.
+      return { ...base, label: deliveryGateLabel(run) ?? 'Finished, waiting for review' }
+    case 'gate':
+      return { ...base, label: deliveryGateLabel(run) ?? 'Needs your decision' }
     case 'budget': {
       const stop = budgetStop(run)
       return {
@@ -184,12 +194,17 @@ function dayKey(at: string | number | undefined): string | undefined {
 }
 
 /** Outcomes that settled today (local day): done, cancelled, or closed idle — never a failure
- *  (that is a "Needs you" row) and never an archived run. Newest first. */
+ *  (that is a "Needs you" row) and never an archived run. Newest first.
+ *
+ *  A task still moving through the delivery pipeline (TASK-103) is NOT finished, whatever its
+ *  run says: a task whose PR is open has a `done` run and an open question. Those rows belong
+ *  to their delivery view, not to "Finished today". */
 export function finishedTodayRows(runs: readonly RunRecord[], now: number): RunRecord[] {
   const today = dayKey(now)
   return runs
     .filter((run) => {
       if (run.archived || !run.finishedAt) return false
+      if (isInDelivery(run)) return false
       const outcome = run.status === 'done' || run.status === 'cancelled' || isIdleClosed(run)
       return outcome && dayKey(run.finishedAt) === today
     })

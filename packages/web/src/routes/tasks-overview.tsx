@@ -64,6 +64,15 @@ import { toast } from '@/components/ui/toaster'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { UnreadMarker } from '@/components/unread-marker'
 import { deriveAttention, isIdleClosed, type Attention } from '@/lib/attention'
+import {
+  BACKLOG_VIEWS,
+  BACKLOG_VIEW_LABELS,
+  backlogViewOf,
+  taskAssignee,
+  taskLabels,
+  taskPriority,
+  taskRisk,
+} from '@/lib/backlog-views'
 import { isReadDoneItem, isUnread, unreadDoneCount } from '@/lib/read-state'
 import {
   isColumnExpanded,
@@ -798,9 +807,20 @@ function TasksFilterBar({
   const perOrigin = originCounts(inView, filters, automations)
   const countsOf = (facet: TaskFacetId) => taskFacetCounts(inView, origin, filters, automations, facet)
   const statusCounts = countsOf('statuses')
+  const viewCounts = countsOf('views')
   const workflowCounts = countsOf('workflows')
   const automationCounts = countsOf('automations')
+  const labelCounts = countsOf('labels')
+  const priorityCounts = countsOf('priority')
+  const riskCounts = countsOf('risk')
+  const assigneeCounts = countsOf('assignee')
   const automationIds = distinctValues(inView.map((run) => automations.get(run.id)))
+  // The backlog views (TASK-103) — only the ones this list actually has, in pipeline order.
+  const viewIds = BACKLOG_VIEWS.filter((view) => (viewCounts.get(view) ?? 0) > 0)
+  const labelIds = distinctValues(inView.flatMap((run) => taskLabels(run)))
+  const priorityIds = distinctValues(inView.map((run) => taskPriority(run)))
+  const riskIds = distinctValues(inView.map((run) => taskRisk(run)))
+  const assigneeIds = distinctValues(inView.map((run) => taskAssignee(run)))
   const recordedNames = React.useMemo(() => recordedAutomationNames(runs), [runs])
   const toggle = (facet: TaskFacetId, value: string) =>
     onFiltersChange((current) => ({
@@ -835,6 +855,23 @@ function TasksFilterBar({
         }))}
         emptyLabel="No tasks to filter"
       />
+      {/* The backlog views (TASK-103): Ready, Running, Review, Dev, Release — the pipeline a
+          task moves through, over the same rows the Status facet reads. */}
+      {viewIds.length > 0 ? (
+        <FacetFilter
+          slot="view"
+          label="View"
+          selected={filters.views}
+          onToggle={(value) => toggle('views', value)}
+          onClear={() => clear('views')}
+          options={viewIds.map((view) => ({
+            value: view,
+            label: BACKLOG_VIEW_LABELS[view],
+            count: viewCounts.get(view) ?? 0,
+          }))}
+          emptyLabel="No tasks to filter"
+        />
+      ) : null}
       <FacetFilter
         slot="workflow"
         label="Workflow"
@@ -848,6 +885,68 @@ function TasksFilterBar({
         }))}
         emptyLabel="No tasks to filter"
       />
+      {/* The task's own fields (TASK-101's metadata). They appear only when some task in this
+          view carries them — a facet that could only ever empty the table is noise. */}
+      {labelIds.length > 0 ? (
+        <FacetFilter
+          slot="label"
+          label="Label"
+          selected={filters.labels}
+          onToggle={(value) => toggle('labels', value)}
+          onClear={() => clear('labels')}
+          options={labelIds.map((label) => ({
+            value: label,
+            label,
+            count: labelCounts.get(label) ?? 0,
+          }))}
+          emptyLabel="No labeled tasks"
+        />
+      ) : null}
+      {priorityIds.length > 0 ? (
+        <FacetFilter
+          slot="priority"
+          label="Priority"
+          selected={filters.priority}
+          onToggle={(value) => toggle('priority', value)}
+          onClear={() => clear('priority')}
+          options={priorityIds.map((priority) => ({
+            value: priority,
+            label: priority,
+            count: priorityCounts.get(priority) ?? 0,
+          }))}
+          emptyLabel="No prioritized tasks"
+        />
+      ) : null}
+      {riskIds.length > 0 ? (
+        <FacetFilter
+          slot="risk"
+          label="Risk"
+          selected={filters.risk}
+          onToggle={(value) => toggle('risk', value)}
+          onClear={() => clear('risk')}
+          options={riskIds.map((risk) => ({
+            value: risk,
+            label: risk,
+            count: riskCounts.get(risk) ?? 0,
+          }))}
+          emptyLabel="No tasks with a risk override"
+        />
+      ) : null}
+      {assigneeIds.length > 0 ? (
+        <FacetFilter
+          slot="assignee"
+          label="Assignee"
+          selected={filters.assignee}
+          onToggle={(value) => toggle('assignee', value)}
+          onClear={() => clear('assignee')}
+          options={assigneeIds.map((assignee) => ({
+            value: assignee,
+            label: assignee,
+            count: assigneeCounts.get(assignee) ?? 0,
+          }))}
+          emptyLabel="No assigned tasks"
+        />
+      ) : null}
       {origin !== 'regular' && automationIds.length > 0 ? (
         <FacetFilter
           slot="automation"

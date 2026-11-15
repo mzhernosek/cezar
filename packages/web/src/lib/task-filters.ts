@@ -1,5 +1,12 @@
 import type { RunRecord } from '@open-mercato/cezar-api-client'
 
+import {
+  backlogViewOf,
+  taskAssignee,
+  taskLabels,
+  taskPriority,
+  taskRisk,
+} from '@/lib/backlog-views'
 import { automationIdOf, matchesOrigin, type TaskOrigin } from '@/lib/task-origin'
 import { workflowLabel } from '@/lib/tasks-table'
 
@@ -15,7 +22,15 @@ import { workflowLabel } from '@/lib/tasks-table'
  * Session-local, like the search box: only the origin is remembered (`lib/task-origin.ts`).
  */
 
-export type TaskFacetId = 'statuses' | 'workflows' | 'automations'
+export type TaskFacetId =
+  | 'statuses'
+  | 'workflows'
+  | 'automations'
+  | 'views'
+  | 'labels'
+  | 'priority'
+  | 'risk'
+  | 'assignee'
 
 export interface TaskTableFilters {
   /** `RunStatus` values as plain strings, so a newer server's status passes through. */
@@ -24,12 +39,40 @@ export interface TaskTableFilters {
   workflows: readonly string[]
   /** Automation ids. Only meaningful while the origin admits automation tasks. */
   automations: readonly string[]
+  /** Backlog views (TASK-103): `backlog`, `ready`, `running`, `review`, `dev`, `release`. */
+  views: readonly string[]
+  /** Task labels (TASK-101's `taskMetadata.labels`). */
+  labels: readonly string[]
+  /** Task priority (`taskMetadata.priority`). */
+  priority: readonly string[]
+  /** Task risk override (`taskMetadata.riskOverride`). */
+  risk: readonly string[]
+  /** Who asked for the task (`taskMetadata.requestedBy`). */
+  assignee: readonly string[]
 }
 
-export const NO_TASK_FILTERS: TaskTableFilters = { statuses: [], workflows: [], automations: [] }
+export const NO_TASK_FILTERS: TaskTableFilters = {
+  statuses: [],
+  workflows: [],
+  automations: [],
+  views: [],
+  labels: [],
+  priority: [],
+  risk: [],
+  assignee: [],
+}
 
 export function activeTaskFacetCount(filters: TaskTableFilters): number {
-  return filters.statuses.length + filters.workflows.length + filters.automations.length
+  return (
+    filters.statuses.length +
+    filters.workflows.length +
+    filters.automations.length +
+    filters.views.length +
+    filters.labels.length +
+    filters.priority.length +
+    filters.risk.length +
+    filters.assignee.length
+  )
 }
 
 /** Each run's automation, resolved once per list — a dispatched child answers with its root's. */
@@ -40,6 +83,11 @@ export function automationIndex(runs: readonly RunRecord[]): Map<string, string 
 
 const matchesFacet = (selected: readonly string[], value: string | undefined): boolean =>
   selected.length === 0 || (value !== undefined && selected.includes(value))
+
+/** The same rule for a facet whose value is a SET on the task (its labels): picking a label
+ *  keeps every task that carries it. */
+const matchesAnyFacet = (selected: readonly string[], values: readonly string[]): boolean =>
+  selected.length === 0 || values.some((value) => selected.includes(value))
 
 /**
  * The runs an origin and a set of facets leave. Order is preserved; the Active/Archived split and
@@ -60,6 +108,11 @@ export function filterTaskTable(
     if (!matchesFacet(filters.statuses, run.status)) return false
     if (!matchesFacet(filters.workflows, workflowLabel(run))) return false
     if (origin !== 'regular' && !matchesFacet(filters.automations, automationId)) return false
+    if (!matchesFacet(filters.views, backlogViewOf(run))) return false
+    if (!matchesAnyFacet(filters.labels, taskLabels(run))) return false
+    if (!matchesFacet(filters.priority, taskPriority(run))) return false
+    if (!matchesFacet(filters.risk, taskRisk(run))) return false
+    if (!matchesFacet(filters.assignee, taskAssignee(run))) return false
     return true
   })
 }
@@ -68,6 +121,45 @@ export function filterTaskTable(
  *  Automations | All choice reads the same in the sidebar as in the tables. */
 export function filterRunsByOrigin(runs: readonly RunRecord[], origin: TaskOrigin): RunRecord[] {
   return origin === 'all' ? [...runs] : filterTaskTable(runs, origin, NO_TASK_FILTERS, automationIndex(runs))
+}
+
+/**
+ * The values ONE run carries for a facet. A facet may hold several values on the same task (its
+ * labels), which is why this returns a list and not a single value.
+ */
+function facetValues(
+  facet: TaskFacetId,
+  run: RunRecord,
+  automations: ReadonlyMap<string, string | undefined>,
+): readonly string[] {
+  switch (facet) {
+    case 'statuses':
+      return [run.status]
+    case 'workflows':
+      return [workflowLabel(run)]
+    case 'automations': {
+      const id = automations.get(run.id)
+      return id === undefined ? [] : [id]
+    }
+    case 'views': {
+      const view = backlogViewOf(run)
+      return view === undefined ? [] : [view]
+    }
+    case 'labels':
+      return taskLabels(run)
+    case 'priority': {
+      const priority = taskPriority(run)
+      return priority === undefined ? [] : [priority]
+    }
+    case 'risk': {
+      const risk = taskRisk(run)
+      return risk === undefined ? [] : [risk]
+    }
+    case 'assignee': {
+      const assignee = taskAssignee(run)
+      return assignee === undefined ? [] : [assignee]
+    }
+  }
 }
 
 /** How many rows each value of a facet would leave, counted against the list as every OTHER
@@ -81,9 +173,9 @@ export function taskFacetCounts(
 ): Map<string, number> {
   const counts = new Map<string, number>()
   for (const run of filterTaskTable(runs, origin, { ...filters, [facet]: [] }, automations)) {
-    const value =
-      facet === 'statuses' ? run.status : facet === 'workflows' ? workflowLabel(run) : automations.get(run.id)
-    if (value !== undefined) counts.set(value, (counts.get(value) ?? 0) + 1)
+    for (const value of facetValues(facet, run, automations)) {
+      counts.set(value, (counts.get(value) ?? 0) + 1)
+    }
   }
   return counts
 }
