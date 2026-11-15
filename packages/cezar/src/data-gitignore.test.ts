@@ -44,6 +44,13 @@ describe('ensureDataGitignore', () => {
     ]));
   });
 
+  it('ignores the routing decision journal — routing history is run state, not repo content', () => {
+    // The journal's filename lives behind a constant in `decision-journal.ts`, so the
+    // source-scan below cannot catch it; this pin makes a reverted entry loud.
+    ensureDataGitignore(repoRoot);
+    expect(gitignore().split('\n')).toContain('routing-decisions.ndjson');
+  });
+
   it('appends what is missing and keeps what the user added', () => {
     mkdirSync(join(repoRoot, '.ai/cezar'), { recursive: true });
     writeFileSync(join(repoRoot, '.ai/cezar', '.gitignore'), 'runs.json\nmy-own-scratch/\n', 'utf8');

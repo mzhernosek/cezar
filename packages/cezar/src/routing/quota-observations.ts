@@ -19,13 +19,22 @@
  * `parseUsageLimit`'s), so the router and the simulator cannot disagree.
  */
 
+import { z } from 'zod';
 import { classifyAgentFailure } from '../core/agent-failure-class.ts';
 import { isUsageExhaustion, isUsageLimitMessage, parseUsageLimit } from '../core/usage-limit.ts';
 import { isUsageWindowBlocking } from '../workspace/usage-windows.ts';
 import type { UsageWindowsSnapshot, UsageWindow } from '@open-mercato/cezar-contract';
 
+/**
+ * The closed vocabularies as zod schemas, so the decision journal (ROUTE-204)
+ * re-uses the ONE definition instead of re-declaring the unions.
+ */
+export const quotaStateSchema = z.enum(['available', 'throttled', 'exhausted', 'auth', 'unknown']);
+export const quotaSourceSchema = z.enum(['agent-failure-classifier', 'usage-windows', 'none']);
+export const quotaReliabilitySchema = z.enum(['confirmed', 'reported', 'unknown']);
+
 /** What the router may admit/defer on. `auth` is the account's state, not a quota one. */
-export type QuotaState = 'available' | 'throttled' | 'exhausted' | 'auth' | 'unknown';
+export type QuotaState = z.infer<typeof quotaStateSchema>;
 
 /**
  * Where the observation came from, and how much to trust it:
@@ -34,10 +43,10 @@ export type QuotaState = 'available' | 'throttled' | 'exhausted' | 'auth' | 'unk
  *  - `usage-windows` — a provider-reported window snapshot (`usage-windows.json`);
  *  - `none` — nothing observed; the answer is explicitly `unknown`.
  */
-export type QuotaSource = 'agent-failure-classifier' | 'usage-windows' | 'none';
+export type QuotaSource = z.infer<typeof quotaSourceSchema>;
 
 /** How confirmed the reading is: a parsed marker beats prose, prose beats nothing. */
-export type QuotaReliability = 'confirmed' | 'reported' | 'unknown';
+export type QuotaReliability = z.infer<typeof quotaReliabilitySchema>;
 
 export interface QuotaObservation {
   state: QuotaState;

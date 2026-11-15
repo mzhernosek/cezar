@@ -57,6 +57,8 @@ export const DATA_GITIGNORE_ENTRIES = [
   'automation-poll.lock.guard/',
   'automation-mutation.lock.guard/',
   'automation-mutation.lock',
+  // Routing decision history (spec ROUTE-204): ids, versions, scores and reasons — run state, never repo content.
+  'routing-decisions.ndjson',
 ] as const;
 
 /** cezar's own data directory as a git pathspec exclusion. An in-place task's Changes and its
