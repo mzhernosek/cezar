@@ -253,3 +253,67 @@ export const routingSimulationSchema = z.object({
   simulatedAt: z.number(),
 });
 export type RoutingSimulation = z.infer<typeof routingSimulationSchema>;
+
+/**
+ * Per-account concurrency caps (ROUTE-206 / UX-601), keyed the way admission keys an account:
+ * `<backend>` or `<backend>:<accountId>`. Absent = uncapped (zero-config).
+ */
+export const routingConcurrencySchema = z.record(z.string().min(1), z.number().int().min(1).max(1000));
+export type RoutingConcurrencyCaps = z.infer<typeof routingConcurrencySchema>;
+
+/**
+ * The optional `routing` key of either config file (ROUTE-203 / UX-601).
+ * Closed on the wire: unknown keys are ignored at the boundary (file readers only need the
+ * known fields; a passthrough index signature would make the HTTP response "wider" than the
+ * route and break contract-parity).
+ */
+export const routingPolicyConfigSchema = z.object({
+  enabled: z.boolean().optional(),
+  strategy: routingStrategySchema.optional(),
+  concurrency: routingConcurrencySchema.optional(),
+});
+export type RoutingPolicyConfig = z.infer<typeof routingPolicyConfigSchema>;
+
+/**
+ * GET /routing/policies (UX-601) — the layers Settings edits, plus the env hard switch and the
+ * effective resolution WITHOUT a task (so the page can say "on/off here" before a simulate).
+ */
+export const routingPoliciesResponseSchema = z.object({
+  global: routingPolicyConfigSchema.optional(),
+  project: routingPolicyConfigSchema.optional(),
+  env: z.object({
+    /** Exact `0`/`1` when set; absent means the env does not decide. */
+    CEZ_ROUTING: z.enum(['0', '1']).optional(),
+  }),
+  effective: z.object({
+    mode: z.enum(['disabled', 'auto']),
+    strategy: routingAutoStrategySchema.optional(),
+    reason: z.string().optional(),
+  }),
+});
+export type RoutingPoliciesResponse = z.infer<typeof routingPoliciesResponseSchema>;
+
+/**
+ * PUT /routing/policies (UX-601) — write the global and/or project `routing` key.
+ * `null` clears that layer's key; omitted leaves it alone. At least one side is required.
+ */
+export const setRoutingPoliciesInputSchema = z
+  .object({
+    global: routingPolicyConfigSchema.nullable().optional(),
+    project: routingPolicyConfigSchema.nullable().optional(),
+  })
+  .refine((value) => value.global !== undefined || value.project !== undefined, {
+    message: 'global or project is required',
+  });
+export type SetRoutingPoliciesInput = z.infer<typeof setRoutingPoliciesInputSchema>;
+
+/** GET /routing/decisions/:taskId (UX-601) — the journal lines for one task, oldest first. */
+export const routingDecisionsResponseSchema = z.object({
+  decisions: z.array(routingDecisionSchema),
+});
+export type RoutingDecisionsResponse = z.infer<typeof routingDecisionsResponseSchema>;
+
+export const routingDecisionsParamSchema = z.object({
+  taskId: z.string().trim().min(1).max(200),
+});
+export type RoutingDecisionsParam = z.infer<typeof routingDecisionsParamSchema>;

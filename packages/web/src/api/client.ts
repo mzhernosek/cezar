@@ -6,7 +6,16 @@ import type {
   LifecyclePreviewResponse, LifecycleActionInput, StartLifecycleRemovalInput,
 } from '@open-mercato/cezar-api-client'
 import { deferredAlreadyStartedSchema, trackerReadScope, resolveApiUrl, workspaceBrandingLogoResponseSchema } from '@open-mercato/cezar-api-client'
-import { routingSimulationSchema, type RoutingSimulateRequest, type RoutingSimulation } from '@open-mercato/cezar-api-client'
+import {
+  routingDecisionsResponseSchema,
+  routingPoliciesResponseSchema,
+  routingSimulationSchema,
+  type RoutingDecisionsResponse,
+  type RoutingPoliciesResponse,
+  type RoutingSimulateRequest,
+  type RoutingSimulation,
+  type SetRoutingPoliciesInput,
+} from '@open-mercato/cezar-api-client'
 import type {
   DetectedUrlsResponse,
   DiscoveredCommandsResponse,
@@ -1451,6 +1460,44 @@ export async function simulateRouting(input: RoutingSimulateRequest): Promise<Ro
     await cez.api.v1.p[':projectId'].routing.simulate.$post({ param: { projectId: queryScope() }, json: input }),
     '/routing/simulate',
     routingSimulationSchema,
+  )
+}
+
+/** UX-601 — the global + project routing layers Settings edits. */
+export async function getRoutingPolicies(opts?: ReadOptions): Promise<RoutingPoliciesResponse> {
+  return unwrapValidated(
+    await cez.api.v1.p[':projectId'].routing.policies.$get(
+      { param: { projectId: queryScope() } },
+      init(opts),
+    ),
+    '/routing/policies',
+    routingPoliciesResponseSchema,
+  )
+}
+
+export async function putRoutingPolicies(input: SetRoutingPoliciesInput): Promise<RoutingPoliciesResponse> {
+  return unwrapValidated(
+    await cez.api.v1.p[':projectId'].routing.policies.$put({
+      param: { projectId: queryScope() },
+      json: input,
+    }),
+    '/routing/policies',
+    routingPoliciesResponseSchema,
+  )
+}
+
+/** UX-601 — decision journal for one task (reload-safe history). */
+export async function getRoutingDecisions(
+  taskId: string,
+  opts?: ReadOptions,
+): Promise<RoutingDecisionsResponse> {
+  return unwrapValidated(
+    await cez.api.v1.p[':projectId'].routing.decisions[':taskId'].$get(
+      { param: { projectId: queryScope(), taskId } },
+      init(opts),
+    ),
+    `/routing/decisions/${encodeURIComponent(taskId)}`,
+    routingDecisionsResponseSchema,
   )
 }
 

@@ -14,6 +14,7 @@ import {
   BlocksIcon,
   TicketIcon,
   ShieldCheckIcon,
+  RouteIcon,
   SlidersHorizontalIcon,
 } from 'lucide-react'
 import type { ComponentType, SVGProps } from 'react'
@@ -36,6 +37,7 @@ import { TrackerSection } from './tracker-section'
 import { ProjectSecretsSection } from './secrets-section'
 import { WebhooksSection } from './webhooks-section'
 import { IntegrationsSection } from './integrations-section'
+import { RoutingSection } from './routing-section'
 
 /**
  * The Settings section registry (R6 Step 1.3, spec §"Settings"): the ONE place a section is
@@ -71,6 +73,7 @@ export type SettingsSectionId =
   | 'tracker'
   | 'secrets'
   | 'integrations'
+  | 'routing'
   | 'webhooks'
   | 'workspace-secrets'
   | 'transfer'
@@ -160,6 +163,14 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     description: 'Providers, default runner and models.',
     icon: BotIcon,
     component: AgentsSection,
+    scope: 'project',
+  },
+  {
+    id: 'routing',
+    title: 'Routing',
+    description: 'Auto strategies, concurrency caps, simulator and decision history.',
+    icon: RouteIcon,
+    component: RoutingSection,
     scope: 'project',
   },
   {

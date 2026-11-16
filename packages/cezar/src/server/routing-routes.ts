@@ -1,33 +1,42 @@
 /**
- * ROUTE-205 — the routing simulator's HTTP surface.
+ * Routing HTTP surface (ROUTE-205 + UX-601).
  *
- * One route: `POST /api/v1/routing/simulate` (and its project-scoped mirror). It answers "what
- * would routing do with this task?" and NOTHING else — it starts no run, no agent and no git
- * operation, and it writes no decision record (the journal is the history of decisions that
- * happened; a simulation that appended to it would make the history lie).
+ * Three routes, all project-scoped (and therefore mirrored under `/api/v1/p/:projectId/…`):
+ *  - `POST /routing/simulate` — dry-run decision, writes nothing (ROUTE-205);
+ *  - `GET`/`PUT /routing/policies` — read/write the global + project `routing` layers (UX-601);
+ *  - `GET /routing/decisions/:taskId` — the decision journal for one task (UX-601).
  *
- * The answer is the router's OWN decision (ROUTE-204) over the router's OWN facts: the capability
- * registry built from the environment probe (ROUTE-201), the quota observations already stored on
- * this machine (ROUTE-207), the policy layers this project resolves under (ROUTE-203) and the
- * rule-based classification of the text (ROUTE-202). The simulator adds no rule of its own, so
- * the simulator and the queue cannot disagree.
- *
- * Project-scoped: the project owns its policy layer (`.ai/cezar/config.json`) and its account
- * selection, so the answer belongs to the project the request names. The family is mounted in the
- * project table, which gives it the `/api/v1/routing/simulate` and `/api/v1/p/:projectId/…`
- * spellings the route-parity guard keeps identical.
+ * The simulator answers "what WOULD routing do?" without starting anything. The policies
+ * routes are the typed Settings surface for the same layers `loadRoutingPolicyInput` already
+ * reads — they do not stretch `PUT /config` / `PUT /workspace/config`. The decisions route
+ * is the reload-safe history: the run record keeps only the thin admission outcome; reasons
+ * and candidates live in the journal.
  */
 
 import { Hono } from 'hono';
-import { routingSimulateRequestSchema, routingSimulationSchema } from '@open-mercato/cezar-contract';
+import {
+  routingDecisionsParamSchema,
+  routingDecisionsResponseSchema,
+  routingPoliciesResponseSchema,
+  routingSimulateRequestSchema,
+  routingSimulationSchema,
+  setRoutingPoliciesInputSchema,
+} from '@open-mercato/cezar-contract';
 
 import type { BackendCheck } from '../core/backend-detect.ts';
+import { readRoutingDecisions } from '../routing/decision-journal.ts';
 import { buildCapabilityRegistry } from '../routing/capability-registry.ts';
 import { readStoredQuotaObservations } from '../routing/live-facts.ts';
-import { loadRoutingPolicyInput } from '../routing/policy.ts';
+import {
+  loadRoutingPolicyInput,
+  resolveRoutingPolicy,
+  routingEnvFlag,
+  writeGlobalRoutingPolicy,
+  writeProjectRoutingPolicy,
+} from '../routing/policy.ts';
 import { simulateRouting } from '../routing/simulator.ts';
 import type { ProjectContext } from './project-context.ts';
-import { jsonZodValidator } from './validators.ts';
+import { jsonZodValidator, paramZodValidator } from './validators.ts';
 
 type RoutingApiEnv = { Variables: { project: ProjectContext } };
 
@@ -39,8 +48,28 @@ export interface RoutingRoutesDeps {
   probes: () => Promise<readonly BackendCheck[]>;
 }
 
+/** Build the policies GET body from the layers already on disk (and the env hard switch). */
+function policiesAnswer(repoRoot: string, env: NodeJS.ProcessEnv = process.env) {
+  const input = loadRoutingPolicyInput({ repoRoot, env });
+  const resolution = resolveRoutingPolicy(input);
+  const flag = routingEnvFlag(env);
+  const effective =
+    resolution.mode === 'auto'
+      ? { mode: 'auto' as const, strategy: resolution.strategy }
+      : {
+          mode: 'disabled' as const,
+          reason: resolution.mode === 'disabled' ? resolution.reason : resolution.mode === 'error' ? resolution.error : 'manual',
+        };
+  return routingPoliciesResponseSchema.parse({
+    ...(input.global ? { global: input.global } : {}),
+    ...(input.project ? { project: input.project } : {}),
+    env: flag ? { CEZ_ROUTING: flag } : {},
+    effective,
+  });
+}
+
 /**
- * The simulator route family. `deps.probes` is the only injection point, so the route can be
+ * The routing route family. `deps.probes` is the only injection point, so the simulator can be
  * exercised without touching the host's CLIs.
  */
 export function routingRoutes(deps: RoutingRoutesDeps) {
@@ -84,5 +113,32 @@ export function routingRoutes(deps: RoutingRoutesDeps) {
 
       c.header('Cache-Control', 'no-store');
       return c.json(routingSimulationSchema.parse(simulation));
-    });
+    })
+
+    .get('/routing/policies', (c) => {
+      const { root: repoRoot } = c.get('project');
+      c.header('Cache-Control', 'no-store');
+      return c.json(policiesAnswer(repoRoot));
+    })
+
+    .put('/routing/policies', jsonZodValidator(setRoutingPoliciesInputSchema), async (c) => {
+      const body = c.req.valid('json');
+      const { root: repoRoot } = c.get('project');
+      if (body.global !== undefined) await writeGlobalRoutingPolicy(body.global);
+      if (body.project !== undefined) await writeProjectRoutingPolicy(repoRoot, body.project);
+      c.header('Cache-Control', 'no-store');
+      return c.json(policiesAnswer(repoRoot));
+    })
+
+    .get(
+      '/routing/decisions/:taskId',
+      paramZodValidator(routingDecisionsParamSchema),
+      (c) => {
+        const { taskId } = c.req.valid('param');
+        const { dataDir } = c.get('project');
+        const decisions = readRoutingDecisions(dataDir, { taskId });
+        c.header('Cache-Control', 'no-store');
+        return c.json(routingDecisionsResponseSchema.parse({ decisions }));
+      },
+    );
 }

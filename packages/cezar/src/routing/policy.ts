@@ -42,13 +42,18 @@ import { z } from 'zod';
 import type { TaskMetadata } from '@open-mercato/cezar-contract';
 import {
   routingAutoStrategySchema,
+  routingConcurrencySchema,
+  routingPolicyConfigSchema,
   routingPolicyTraceEntrySchema,
   routingResolutionSchema,
   routingStrategySchema,
+  type RoutingConcurrencyCaps,
+  type RoutingPolicyConfig,
 } from '@open-mercato/cezar-contract';
 import type { RunnerId } from '../core/agent-runner.ts';
 import { AGENT_MODELS_LOCKED_ERROR, agentModelsLocked } from '../core/agent-model-policy.ts';
 import { workspaceConfigPath } from '../paths.ts';
+import { atomicWriteJson, mergeWriteWorkspaceConfig, type WorkspaceConfig } from '../workspace/config.ts';
 
 /**
  * The strategy set is the contract's own (TASK-101); the type is derived, never re-declared.
@@ -69,23 +74,11 @@ export function isAutoStrategy(strategy: RoutingStrategy | undefined): strategy 
 }
 
 /**
- * Per-account concurrency caps (ROUTE-206), keyed the way `runAccountKey` keys an account:
- * `<backend>` (every account of the backend) or `<backend>:<accountId>` (one account). The
- * account-specific entry wins over the backend-wide one; an account with no entry is
- * uncapped, which is the zero-config default — behavior is unchanged until a cap is set.
+ * Per-account concurrency caps (ROUTE-206). Definition lives in the contract so the HTTP
+ * policies surface (UX-601) and the queue cannot disagree; re-exported here for callers.
  */
-export const routingConcurrencySchema = z.record(z.string().min(1), z.number().int().min(1).max(1000));
-export type RoutingConcurrencyCaps = z.infer<typeof routingConcurrencySchema>;
-
-/** The optional `routing` key of either config file. Every field defaulted; unknown keys preserved. */
-export const routingPolicyConfigSchema = z
-  .object({
-    enabled: z.boolean().optional(),
-    strategy: routingStrategySchema.optional(),
-    concurrency: routingConcurrencySchema.optional(),
-  })
-  .passthrough();
-export type RoutingPolicyConfig = z.infer<typeof routingPolicyConfigSchema>;
+export { routingConcurrencySchema, routingPolicyConfigSchema };
+export type { RoutingConcurrencyCaps, RoutingPolicyConfig };
 
 /** The process-wide switch. Only the exact values `1`/`0` mean anything, like `CEZ_AGENT_MODELS_LOCKED`. */
 export const ROUTING_ENV = 'CEZ_ROUTING';
@@ -279,4 +272,55 @@ export function loadRoutingConcurrency({ repoRoot, env = process.env }: LoadRout
   const project = repoRoot ? readRoutingConfig(join(repoRoot, '.ai', 'cezar', 'config.json'))?.concurrency : undefined;
   if (!global && !project) return undefined;
   return { ...global, ...project };
+}
+
+function projectRoutingConfigPath(repoRoot: string): string {
+  return join(repoRoot, '.ai', 'cezar', 'config.json');
+}
+
+type WorkspaceConfigWithRouting = WorkspaceConfig & { routing?: RoutingPolicyConfig };
+
+/**
+ * Write (or clear) the global `routing` key in `~/.cezar/config.json` (UX-601).
+ * Uses the same merge-write every other workspace key uses, so concurrent registry
+ * updates converge. `null` deletes the key (back to "no global layer").
+ */
+export async function writeGlobalRoutingPolicy(value: RoutingPolicyConfig | null): Promise<void> {
+  await mergeWriteWorkspaceConfig((config) => {
+    const next = { ...config } as WorkspaceConfigWithRouting;
+    if (value === null) delete next.routing;
+    else next.routing = routingPolicyConfigSchema.parse(value);
+    return next as WorkspaceConfig;
+  });
+}
+
+/**
+ * Write (or clear) the project `routing` key in `.ai/cezar/config.json` (UX-601).
+ * Preserves every unrelated key; a missing file is created only when writing a value.
+ * `null` removes the key (or leaves a missing file alone).
+ */
+export async function writeProjectRoutingPolicy(repoRoot: string, value: RoutingPolicyConfig | null): Promise<void> {
+  const path = projectRoutingConfigPath(repoRoot);
+  let raw: Record<string, unknown> = {};
+  try {
+    const existing: unknown = JSON.parse(readFileSync(path, 'utf8'));
+    if (existing && typeof existing === 'object' && !Array.isArray(existing)) {
+      raw = { ...(existing as Record<string, unknown>) };
+    }
+  } catch {
+    // Missing or malformed — start fresh, the same way PUT /config does.
+  }
+  if (value === null) {
+    if (!('routing' in raw) && Object.keys(raw).length === 0) return;
+    delete raw.routing;
+  } else {
+    raw.routing = routingPolicyConfigSchema.parse(value);
+  }
+  await atomicWriteJson(path, raw);
+}
+
+/** Env spelling the policies response exposes — only exact `0`/`1` count. */
+export function routingEnvFlag(env: NodeJS.ProcessEnv = process.env): '0' | '1' | undefined {
+  const value = env[ROUTING_ENV];
+  return value === '0' || value === '1' ? value : undefined;
 }

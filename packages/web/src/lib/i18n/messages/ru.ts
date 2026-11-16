@@ -63,4 +63,50 @@ export const ru: MessageCatalog = {
   'routing.preview.candidates.unavailable': ' — {hint}',
   'routing.preview.candidates.hintFallback': 'не обнаружен на этой машине',
   'routing.preview.candidates.quota': ' · квота {state} ({source})',
+
+  'routing.settings.project.title': 'Маршрутизация проекта',
+  'routing.settings.project.description':
+    'Включите Auto для этого репозитория, выберите стратегию по умолчанию и лимиты параллельности по аккаунтам.',
+  'routing.settings.project.enabledHint':
+    'Включает Auto-маршрутизацию для задач этого проекта. Явный off здесь нельзя ослабить глобальным значением.',
+  'routing.settings.global.title': 'Глобальные значения по умолчанию',
+  'routing.settings.global.description':
+    'Их наследует каждый проект, пока не задаст свои. Хранятся в ~/.cezar/config.json.',
+  'routing.settings.global.enabledHint':
+    'Включение на всю рабочую область. Проект всё равно может выключить маршрутизацию у себя.',
+  'routing.settings.enabled': 'Включить маршрутизацию',
+  'routing.settings.strategy': 'Стратегия по умолчанию',
+  'routing.settings.strategyHint': 'Используется, если задача не выбрала свою Auto-стратегию.',
+  'routing.settings.concurrency': 'Лимиты параллельности',
+  'routing.settings.concurrencyHint':
+    'По одной строке: backend=N или backend:accountId=N. Пусто — без лимита.',
+  'routing.settings.effective': 'Сейчас действует',
+  'routing.settings.effective.auto': 'Auto · {strategy}',
+  'routing.settings.effective.off': 'Выкл.',
+  'routing.settings.effective.autoHint': 'Новые Auto-задачи идут по стратегии {strategy}.',
+  'routing.settings.effective.offHint': 'Маршрутизация выключена, пока какой-то слой её не включит.',
+  'routing.settings.env.off':
+    'Задано CEZ_ROUTING=0 — маршрутизация жёстко выключена для этого процесса. Снимите переменную, чтобы править настройки.',
+  'routing.settings.env.on': 'Задано CEZ_ROUTING=1 — маршрутизация включена из окружения.',
+  'routing.settings.simulator.title': 'Попробовать симуляцию',
+  'routing.settings.notificationsHint':
+    'Когда маршрутизированной задаче нужно внимание, браузерные уведомления по-прежнему из Настройки → Уведомления — маршрутизация не показывает ложный успех.',
+
+  'routing.decision.ariaLabel': 'Решение маршрутизации',
+  'routing.decision.title': 'Почему этот агент',
+  'routing.decision.empty': 'Для этой задачи ещё нет записанного решения маршрутизации.',
+  'routing.decision.error': 'Не удалось загрузить историю решений маршрутизации.',
+  'routing.decision.choice': 'Выбран {backend}{model} по стратегии {strategy}, риск {risk}.',
+  'routing.decision.blocked': 'Заблокировано: {reason}',
+  'routing.decision.blockedFallback': 'нет подходящего агента',
+  'routing.decision.historyCount': 'Решений в истории: {count}',
+  'routing.decision.version': 'Версия политики {version}',
+
+  'routing.timeline.ariaLabel': 'Таймлайн задачи',
+  'routing.timeline.created': 'Создана',
+  'routing.timeline.classified': 'Классифицирована',
+  'routing.timeline.queued': 'В очереди',
+  'routing.timeline.running': 'Выполняется',
+  'routing.timeline.review': 'Ревью',
+  'routing.timeline.done': 'Готово',
 }

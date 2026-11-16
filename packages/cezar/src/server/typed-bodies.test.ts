@@ -102,6 +102,8 @@ describe('every mutating route carries a typed body into AppType', () => {
     // The routing simulator (ROUTE-205): its body is validated as middleware, so the typed
     // client refuses a malformed simulation instead of sending one the server would guess at.
     Assert<HasTypedBody<'/api/v1/routing/simulate', '$post'>>,
+    // UX-601: policies write and decisions read are middleware-validated the same way.
+    Assert<HasTypedBody<'/api/v1/routing/policies', '$put'>>,
   ];
 
   type WorkspaceUiStatePutBody = Schema['/api/v1/workspace/ui-state']['$put']['input']['json'];
@@ -146,6 +148,7 @@ describe('every mutating route carries a typed body into AppType', () => {
     Assert<HasTypedInput<'/api/v1/runs/:id/drafts/:surface/images', '$post', 'param'>>,
     Assert<HasTypedInput<'/api/v1/runs/:id/drafts/:surface/images/:imageId', '$get', 'param'>>,
     Assert<HasTypedInput<'/api/v1/runs/:id/drafts/:surface/images/:imageId', '$delete', 'param'>>,
+    Assert<HasTypedInput<'/api/v1/routing/decisions/:taskId', '$get', 'param'>>,
   ];
 
   it('is enforced by tsc, not at runtime', () => {

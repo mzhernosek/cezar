@@ -31,6 +31,8 @@ import {
   getAgentFallbackPolicy,
   putAgentFallbackPolicy,
   getConfig,
+  getRoutingDecisions,
+  getRoutingPolicies,
   getGithub,
   getGithubChecks,
   getGithubSearch,
@@ -297,6 +299,11 @@ export const queryKeys = {
   /** The Settings → Agents knobs (`GET /api/config`, R6 1.5). */
   get config() {
     return [queryScope(), 'config'] as const
+  },
+  /** Settings → Routing + task decision history (UX-601). */
+  routing: {
+    policies: () => [queryScope(), 'routing', 'policies'] as const,
+    decisions: (taskId: string) => [queryScope(), 'routing', 'decisions', taskId] as const,
   },
   get agentConfig() {
     return [queryScope(), 'agent-config'] as const
@@ -1342,6 +1349,23 @@ export function useRun(id: string | undefined) {
   return useQuery({
     ...runQueryOptions(id ?? ''),
     enabled: Boolean(id),
+  })
+}
+
+/** UX-601 — global + project routing layers for Settings. */
+export function useRoutingPolicies() {
+  return useQuery({
+    queryKey: queryKeys.routing.policies(),
+    queryFn: ({ signal }) => getRoutingPolicies({ signal }),
+  })
+}
+
+/** UX-601 — decision journal for one task (reload-safe). */
+export function useRoutingDecisions(taskId: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.routing.decisions(taskId ?? ''),
+    queryFn: ({ signal }) => getRoutingDecisions(taskId as string, { signal }),
+    enabled: Boolean(taskId),
   })
 }
 

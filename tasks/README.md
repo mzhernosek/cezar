@@ -25,7 +25,7 @@
 - [GIT-301](GIT-301.md), [GIT-302](GIT-302.md), [GIT-303](GIT-303.md), [GIT-304](GIT-304.md), [GIT-305](GIT-305.md), [GIT-306](GIT-306.md), [GIT-307](GIT-307.md), [GIT-308](GIT-308.md)
 - [CI-401](CI-401.md), [CI-402](CI-402.md), [CI-403](CI-403.md)
 - [REL-501](REL-501.md), [REL-502](REL-502.md), [REL-503](REL-503.md), [REL-504](REL-504.md), [REL-505](REL-505.md)
-- [UX-601](UX-601.md), [UX-602](UX-602.md)
+- [UX-601](UX-601.md) ✓ выполнена, [UX-602](UX-602.md)
 - [SEC-701](SEC-701.md), [SEC-702](SEC-702.md)
 - [OPS-801](OPS-801.md), [OPS-802](OPS-802.md) ✓ выполнена (M1; скриншоты — M4), [OPS-803](OPS-803.md), [OPS-804](OPS-804.md), [OPS-805](OPS-805.md)
 
