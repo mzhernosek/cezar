@@ -19,7 +19,7 @@
 
 ## Карточки
 
-- [FORK-001](FORK-001.md) ✓ выполнена, [FORK-002](FORK-002.md), [FORK-003](FORK-003.md) ✓ выполнена, [FORK-004](FORK-004.md) ✓ выполнена, [FORK-005](FORK-005.md) ✓ выполнена, [FORK-006](FORK-006.md), [FORK-007](FORK-007.md)
+- [FORK-001](FORK-001.md) ✓ выполнена, [FORK-002](FORK-002.md), [FORK-003](FORK-003.md) ✓ выполнена, [FORK-004](FORK-004.md) ✓ выполнена, [FORK-005](FORK-005.md) ✓ выполнена, [FORK-006](FORK-006.md), [FORK-007](FORK-007.md), [FORK-008](FORK-008.md) ✓ выполнена
 - [TASK-101](TASK-101.md) ✓ выполнена, [ROUTE-201](ROUTE-201.md) ✓ выполнена, [TASK-102](TASK-102.md) ✓ выполнена, [TASK-103](TASK-103.md) ✓ выполнена, [TASK-104](TASK-104.md) ✓ выполнена, [TASK-105](TASK-105.md), [TASK-106](TASK-106.md)
 - [ROUTE-201](ROUTE-201.md) ✓ выполнена, [ROUTE-202](ROUTE-202.md) ✓ выполнена, [ROUTE-203](ROUTE-203.md) ✓ выполнена, [ROUTE-204](ROUTE-204.md) ✓ выполнена, [ROUTE-205](ROUTE-205.md) ✓ выполнена, [ROUTE-206](ROUTE-206.md) ✓ выполнена, [ROUTE-207](ROUTE-207.md) ✓ выполнена, [ROUTE-208](ROUTE-208.md), [ROUTE-209](ROUTE-209.md), [ROUTE-210](ROUTE-210.md), [ROUTE-211](ROUTE-211.md)
 - [GIT-301](GIT-301.md), [GIT-302](GIT-302.md), [GIT-303](GIT-303.md), [GIT-304](GIT-304.md), [GIT-305](GIT-305.md), [GIT-306](GIT-306.md), [GIT-307](GIT-307.md), [GIT-308](GIT-308.md)
@@ -29,4 +29,4 @@
 - [SEC-701](SEC-701.md), [SEC-702](SEC-702.md)
 - [OPS-801](OPS-801.md), [OPS-802](OPS-802.md) ✓ выполнена (M1; скриншоты — M4), [OPS-803](OPS-803.md), [OPS-804](OPS-804.md), [OPS-805](OPS-805.md)
 
-Первый прогон аудита зависимостей выделил дополнительную задачу [FORK-008](FORK-008.md). Ход M0 фиксируется в [журнале этапа](m0-results.md).
+[FORK-008](FORK-008.md) закрыта: high/critical сняты, moderate `@hono/node-server` отложена с мотивацией. Ход M0 фиксируется в [журнале этапа](m0-results.md).

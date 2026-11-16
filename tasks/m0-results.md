@@ -23,8 +23,8 @@
 | npm run test:unit | 51 из 51 прошли |
 | npm run build | Пройдена, check:pack подтвердил 1521 файл |
 | npm run test:package | 34 из 34 прошли |
-| npm audit --audit-level=high | 1 critical, 8 high, 5 moderate, 3 low в исходном lockfile. [FORK-008](FORK-008.md) |
-| Hosted GitHub Actions | Ожидает push ветки; локально actionlint + fork CI tests + `npm audit --audit-level=high` зелёные (FORK-005 закрыта) |
+| npm audit --audit-level=high | exit 0 после FORK-008; остаётся 1 moderate `@hono/node-server` (GHSA-rmxm-3fg6-px4f), major 2.x отложен |
+| Hosted GitHub Actions | Ожидает push ветки; локально actionlint + fork CI tests + `npm audit --audit-level=high` зелёные (FORK-005/FORK-008) |
 
 Первый запуск Vitest остановлен. Upstream setup увидел /tmp/.git и отказался запускать серверные fixtures. Повторный запуск использует изолированный каталог под /var/tmp и четыре воркера.
 
