@@ -7,6 +7,7 @@ import {
   awaitsDecision,
   awaitsHuman,
   backlogViewCounts,
+  backlogViewMessageKey,
   backlogViewOf,
   deliveryGateLabel,
   filterByBacklogViews,
@@ -145,6 +146,15 @@ describe('filtering by view', () => {
   it('names every view and keeps the pipeline order', () => {
     expect(BACKLOG_VIEWS).toEqual(['backlog', 'ready', 'running', 'review', 'dev', 'release'])
     expect(BACKLOG_VIEW_LABELS.dev).toBe('Dev')
+    // OPS-802: i18n key for each view, so callers can `t(backlogViewMessageKey(view))`.
+    expect(BACKLOG_VIEWS.map(backlogViewMessageKey)).toEqual([
+      'backlog.view.backlog',
+      'backlog.view.ready',
+      'backlog.view.running',
+      'backlog.view.review',
+      'backlog.view.dev',
+      'backlog.view.release',
+    ])
   })
 })
 

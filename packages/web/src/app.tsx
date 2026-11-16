@@ -12,6 +12,7 @@ import { LastLocationController } from './components/last-location-controller'
 import { ReferenceStatusRegistry } from './components/reference-status'
 import { RunNotifications } from './components/run-notifications'
 import { StarPromo } from './components/star-promo'
+import { LocaleProvider } from './components/locale-provider'
 import { ThemeProvider } from './components/theme-provider'
 import { Toaster } from './components/ui/toaster'
 import { Telemetry } from './lib/telemetry'
@@ -54,28 +55,32 @@ export function App() {
             {/* Beside ThemeProvider on purpose: appearance (accent/density) is the ui-state.json
                 half of the same boot contract — mirror pre-paints, server truth reconciles. */}
             <AppearanceProvider>
-              <BrowserRouter>
-                <LastLocationController />
-                {/* Watches the run-list cache the stream patches (and reconciliation refetches),
-                    turning attention transitions into browser notifications when the tab is
-                    hidden (R6 1.7). In the router so a click opens the task or chat. */}
-                <RunNotifications />
-                {/* Page views + error hooks; the server forwards them only after the user opted in
-                    (docs/telemetry.md). Renders nothing. */}
-                <Telemetry />
-                {/* At the root for the same reason the event stream is: the sidebar, the task table
-                    and an open run header all paint PR/issue chips, often the SAME ones, and each
-                    asking for itself was several round trips and a staggered wave of colour. They
-                    register what they are painting here instead, and it goes out as one request per
-                    project. */}
-                <ReferenceStatusRegistry>
-                  <AppShellContainer>
-                    <AppRoutes />
-                  </AppShellContainer>
-                </ReferenceStatusRegistry>
-                {/* One toast outlet for the whole app — `toast()` is a module-level call. */}
-                <Toaster />
-              </BrowserRouter>
+              {/* Locale next to theme: localStorage preference, English base, Russian catalog
+                  with English fallback (OPS-802). Stamps <html lang> for assistive tech. */}
+              <LocaleProvider>
+                <BrowserRouter>
+                  <LastLocationController />
+                  {/* Watches the run-list cache the stream patches (and reconciliation refetches),
+                      turning attention transitions into browser notifications when the tab is
+                      hidden (R6 1.7). In the router so a click opens the task or chat. */}
+                  <RunNotifications />
+                  {/* Page views + error hooks; the server forwards them only after the user opted in
+                      (docs/telemetry.md). Renders nothing. */}
+                  <Telemetry />
+                  {/* At the root for the same reason the event stream is: the sidebar, the task table
+                      and an open run header all paint PR/issue chips, often the SAME ones, and each
+                      asking for itself was several round trips and a staggered wave of colour. They
+                      register what they are painting here instead, and it goes out as one request per
+                      project. */}
+                  <ReferenceStatusRegistry>
+                    <AppShellContainer>
+                      <AppRoutes />
+                    </AppShellContainer>
+                  </ReferenceStatusRegistry>
+                  {/* One toast outlet for the whole app — `toast()` is a module-level call. */}
+                  <Toaster />
+                </BrowserRouter>
+              </LocaleProvider>
             </AppearanceProvider>
           </ThemeProvider>
         </HostUsageProvider>

@@ -29,6 +29,7 @@ export type BacklogView = 'backlog' | 'ready' | 'running' | 'review' | 'dev' | '
 /** Rendering order — the order the pipeline happens in, with the backlog first. */
 export const BACKLOG_VIEWS: readonly BacklogView[] = ['backlog', 'ready', 'running', 'review', 'dev', 'release']
 
+/** English fallback labels. Prefer `backlogViewMessageKey` + `t()` (OPS-802) at render sites. */
 export const BACKLOG_VIEW_LABELS: Record<BacklogView, string> = {
   backlog: 'Backlog',
   ready: 'Ready',
@@ -36,6 +37,11 @@ export const BACKLOG_VIEW_LABELS: Record<BacklogView, string> = {
   review: 'Review',
   dev: 'Dev',
   release: 'Release',
+}
+
+/** i18n key for a backlog view label (`backlog.view.ready`, …). */
+export function backlogViewMessageKey(view: BacklogView): `backlog.view.${BacklogView}` {
+  return `backlog.view.${view}`
 }
 
 /**

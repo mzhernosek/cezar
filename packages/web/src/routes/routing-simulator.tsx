@@ -4,6 +4,7 @@ import { useState } from 'react'
 
 import { simulateRouting } from '@/api/client'
 import type { RoutingSimulateRequest, RoutingSimulation } from '@open-mercato/cezar-api-client'
+import { useT } from '@/components/locale-provider'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
@@ -17,6 +18,9 @@ import { cn } from '@/lib/utils'
  * disabled routing policy is not an error — it is the honest answer "today's backend choice
  * stands", and it is shown as such.
  *
+ * Copy goes through OPS-802 keys (`routing.preview.*`); the router's own `reasons` stay as the
+ * server wrote them so the preview and the decision journal cannot diverge.
+ *
  * The strategies offered are the router's own (economy, balanced, quality). `custom` is left out
  * on purpose: it means "the task's own weight overrides", and there is nothing to override here.
  */
@@ -26,13 +30,14 @@ type Strategy = (typeof STRATEGIES)[number]
 
 /** The one line that says WHAT this is, so nobody reads the answer as a running task. */
 function SimulationHeadline({ simulation }: { simulation: RoutingSimulation }) {
+  const t = useT()
   if (simulation.status === 'blocked') {
     return (
       <p data-slot="routing-simulator-blocked" className="flex items-start gap-2 text-ui text-foreground">
         <TriangleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-danger" />
         <span>
-          <strong className="font-semibold">No agent can take this task.</strong>{' '}
-          {simulation.decision?.reasons[0] ?? 'Routing found no runnable candidate.'}
+          <strong className="font-semibold">{t('routing.preview.blocked.title')}</strong>{' '}
+          {simulation.decision?.reasons[0] ?? t('routing.preview.blocked.fallback')}
         </span>
       </p>
     )
@@ -40,18 +45,20 @@ function SimulationHeadline({ simulation }: { simulation: RoutingSimulation }) {
   if (simulation.status === 'passthrough') {
     return (
       <p data-slot="routing-simulator-passthrough" className="text-ui text-foreground">
-        <strong className="font-semibold">Routing is off here.</strong>{' '}
-        {simulation.reason ?? 'The task keeps the backend choice it has today.'}
+        <strong className="font-semibold">{t('routing.preview.passthrough.title')}</strong>{' '}
+        {simulation.reason ?? t('routing.preview.passthrough.fallback')}
       </p>
     )
   }
   const choice = simulation.decision?.choice
   return (
     <p data-slot="routing-simulator-choice" className="text-ui text-foreground">
-      <strong className="font-semibold">Routing would pick {choice?.backend ?? 'an agent'}</strong>
-      {choice?.model ? ` (${choice.model})` : ''} under the{' '}
-      <strong className="font-semibold">{simulation.strategy}</strong> strategy, at risk{' '}
-      <strong className="font-semibold">{simulation.classification.riskClass}</strong>.
+      {t('routing.preview.choice', {
+        backend: choice?.backend ?? t('routing.preview.choice.agentFallback'),
+        model: choice?.model ? ` (${choice.model})` : '',
+        strategy: simulation.strategy ?? '',
+        risk: simulation.classification.riskClass,
+      })}
     </p>
   )
 }
@@ -74,25 +81,44 @@ function SimulationReasons({ simulation }: { simulation: RoutingSimulation }) {
 
 /** The field the answer was made over — including the backends that were ruled out, and why. */
 function SimulationCandidates({ simulation }: { simulation: RoutingSimulation }) {
+  const t = useT()
   const excluded = simulation.decision?.excluded ?? []
   if (simulation.candidates.length === 0) return null
   return (
     <details data-slot="routing-simulator-candidates" className="text-label text-muted-foreground">
       <summary className="cursor-pointer">
-        {simulation.candidates.length} backend(s) considered
-        {excluded.length > 0 ? `, ${excluded.length} ruled out` : ''}
+        {t('routing.preview.candidates.summary', {
+          count: simulation.candidates.length,
+          excluded:
+            excluded.length > 0
+              ? t('routing.preview.candidates.excluded', { count: excluded.length })
+              : '',
+        })}
       </summary>
       <ul className="m-0 mt-2 list-none space-y-1 p-0">
         {simulation.candidates.map((candidate) => (
           <li key={candidate.backend}>
             <span className="font-medium text-foreground">{candidate.backend}</span>
             {candidate.available ? (
-              <span> — available{candidate.version ? ` (${candidate.version})` : ''}</span>
+              <span>
+                {t('routing.preview.candidates.available', {
+                  version: candidate.version ? ` (${candidate.version})` : '',
+                })}
+              </span>
             ) : (
-              <span> — {candidate.hint ?? 'not detected on this host'}</span>
+              <span>
+                {t('routing.preview.candidates.unavailable', {
+                  hint: candidate.hint ?? t('routing.preview.candidates.hintFallback'),
+                })}
+              </span>
             )}
             {candidate.quota ? (
-              <span> · quota {candidate.quota.state} ({candidate.quota.source})</span>
+              <span>
+                {t('routing.preview.candidates.quota', {
+                  state: candidate.quota.state,
+                  source: candidate.quota.source,
+                })}
+              </span>
             ) : null}
           </li>
         ))}
@@ -106,6 +132,7 @@ function SimulationCandidates({ simulation }: { simulation: RoutingSimulation })
  * reads it, so the preview can never disagree with what would be submitted.
  */
 export function RoutingSimulator({ task }: { task: string }) {
+  const t = useT()
   const [strategy, setStrategy] = useState<Strategy>('balanced')
   const mutation = useMutation({
     mutationFn: (input: RoutingSimulateRequest) => simulateRouting(input),
@@ -117,13 +144,13 @@ export function RoutingSimulator({ task }: { task: string }) {
   return (
     <section
       data-slot="routing-simulator"
-      aria-label="Routing preview"
+      aria-label={t('routing.preview.ariaLabel')}
       className={cn('mt-4 rounded-lg border border-border bg-card px-4 py-3 text-ui')}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-2 font-medium text-foreground">
           <RouteIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-          Routing preview
+          {t('routing.preview.title')}
         </p>
         <div className="flex items-center gap-2">
           {/* The strategy picker appears with the first ANSWER, not before it: the composer
@@ -131,13 +158,13 @@ export function RoutingSimulator({ task }: { task: string }) {
               the page pays for a preview that may never be asked for. */}
           {simulation ? (
             <Select value={strategy} onValueChange={(value) => setStrategy(value as Strategy)}>
-              <SelectTrigger aria-label="Strategy" className="h-8 w-32 text-label">
+              <SelectTrigger aria-label={t('routing.preview.strategy')} className="h-8 w-32 text-label">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {STRATEGIES.map((value) => (
                   <SelectItem key={value} value={value}>
-                    {value}
+                    {t(`task.strategy.${value}`)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -151,19 +178,21 @@ export function RoutingSimulator({ task }: { task: string }) {
             onClick={() => mutation.mutate({ task: trimmed, strategy })}
           >
             <SparklesIcon aria-hidden="true" />
-            {mutation.isPending ? 'Simulating…' : 'Simulate'}
+            {mutation.isPending ? t('routing.preview.simulating') : t('routing.preview.simulate')}
           </Button>
         </div>
       </div>
 
-      <p className="mt-1 text-label text-muted-foreground">
-        A dry run — it starts nothing: no task, no agent, no git operation.
-      </p>
+      <p className="mt-1 text-label text-muted-foreground">{t('routing.preview.hint')}</p>
 
       {mutation.isError ? (
         <p role="alert" className="mt-2 text-label text-danger">
-          The routing preview could not be produced:{' '}
-          {mutation.error instanceof Error ? mutation.error.message : 'the server did not answer.'}
+          {t('routing.preview.error', {
+            detail:
+              mutation.error instanceof Error
+                ? mutation.error.message
+                : t('routing.preview.errorFallback'),
+          })}
         </p>
       ) : null}
 

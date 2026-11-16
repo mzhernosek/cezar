@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { RoutingSimulation } from '@open-mercato/cezar-api-client'
+import { LocaleProvider } from '@/components/locale-provider'
 import { RoutingSimulator } from '@/routes/routing-simulator'
 
 /**
@@ -88,7 +89,9 @@ function renderSimulator(task: string) {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <RoutingSimulator task={task} />
+      <LocaleProvider initialPreference="en">
+        <RoutingSimulator task={task} />
+      </LocaleProvider>
     </QueryClientProvider>,
   )
 }
