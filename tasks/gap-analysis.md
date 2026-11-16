@@ -1,6 +1,6 @@
 # Аудит Cezar
 
-Upstream-срез 05adf75ac9400ce7a3a032217f1aadb030c8eb4f, пакет Cezar 0.20.0. Node 22.23.4, npm 10.9.2, TypeScript 7.0.2, React 19.2.7, Hono 4.12.29, Zod 4.6.1. Поддерживаемый минимум Node 20+. GitHub API подтвердил публичный fork mzhernosek/cezar с parent open-mercato/cezar. SHA присутствует в upstream, локального тега на нём нет.
+Upstream-срез 05adf75ac9400ce7a3a032217f1aadb030c8eb4f, пакет Cezar 0.20.0. Node 22.23.4, npm 10.9.2, TypeScript 7.0.2, React 19.2.7, Hono 4.12.29, Zod 4.6.1. Поддерживаемый минимум Node 20+. GitHub API подтвердил публичный fork mzhernosek/cezar с parent open-mercato/cezar. SHA присутствует в history `upstream/main`; тега на самом срезе нет. Ближайший последующий upstream-тег — `v0.20.0` на 2e6b2fd53c779f03d99cb81ffe0c579a53102ae3 (потомок среза, не baseline форка). ADR, sync и verify — в [UPSTREAM.md](../UPSTREAM.md).
 
 | Область | Уже есть | Расширить или добавить |
 | --- | --- | --- |
