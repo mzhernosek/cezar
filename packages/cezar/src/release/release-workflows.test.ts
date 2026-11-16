@@ -73,13 +73,33 @@ describe('.github/release.yml', () => {
 });
 
 describe('fork CI', () => {
+  // FORK-005: feature push/PR keep the existing gates, add workflow lint + dependency
+  // audit on this fork, and never publish an npm snapshot from a fork.
   it('verifies the routing branch with read-only permissions', () => {
     const wf = load('.github/workflows/ci.yml');
     expect(wf.on.push.branches).toContain('feature/ai-routing');
+    expect(wf.on.pull_request.branches).toEqual(expect.arrayContaining(['main', 'develop']));
     expect(wf.permissions).toEqual({ contents: 'read' });
     const checks = wf.jobs['fork-checks'];
     expect(checks.if).toBe("github.repository == 'mzhernosek/cezar'");
     expect(checks.permissions).toBeUndefined();
+  });
+
+  it('runs existing test gates plus workflow lint and dependency audit', () => {
+    const wf = load('.github/workflows/ci.yml');
+    const stepRuns = (job: string) =>
+      (wf.jobs[job].steps as Array<{ run?: string }>).map((s) => s.run ?? '').join('\n');
+
+    expect(stepRuns('vitest')).toContain('npm test -- --shard=');
+    expect(stepRuns('verify')).toMatch(/npm run typecheck/);
+    expect(stepRuns('verify')).toMatch(/npm run test:unit/);
+    expect(stepRuns('verify')).toMatch(/npm run build/);
+    expect(stepRuns('verify')).toMatch(/npm run test:package/);
+
+    const checks = stepRuns('fork-checks');
+    expect(checks).toMatch(/actionlint/);
+    expect(checks).toMatch(/npm audit --audit-level=high/);
+    expect(checks).toMatch(/dependency-licenses\.tsv/);
   });
 
   it('keeps npm preview mutations in the upstream repository', () => {
@@ -87,5 +107,7 @@ describe('fork CI', () => {
     const cleanup = load('.github/workflows/npm-preview-cleanup.yml').jobs['drop-dist-tag'];
     expect(snapshot.if).toMatch(/^github\.repository == 'open-mercato\/cezar' && \(\(/);
     expect(cleanup.if).toMatch(/^github\.repository == 'open-mercato\/cezar' &&/);
+    // Snapshot never waits on fork-only checks — a fork audit finding must not gate upstream publish.
+    expect(snapshot.needs).toEqual(['verify', 'vitest', 'webhooks-cross-platform']);
   });
 });
