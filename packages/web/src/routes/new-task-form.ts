@@ -15,6 +15,12 @@ import type {
   WorkflowDef,
 } from '@open-mercato/cezar-api-client'
 import type { ReasoningEffortOption } from '@/components/reasoning-effort-pill'
+import {
+  withRoutingCreateFields,
+  type TaskRoutingAutoStrategy,
+  type TaskRoutingMode,
+} from './new-task-routing'
+import type { RoutingRiskClass } from '@open-mercato/cezar-api-client'
 
 /**
  * The new-task form's picker rules and its POST body, as pure functions — the exact semantics
@@ -424,6 +430,13 @@ export function buildCreateRunBody(opts: {
   readOnly?: boolean
   /** The project defaults to in-place, so an isolated worktree must be asked for explicitly. */
   inPlaceByDefault?: boolean
+  /** TASK-102 — routing mode. `null`/absent = never touched → no taskMetadata (legacy wire). */
+  routingMode?: TaskRoutingMode | null
+  routingStrategy?: TaskRoutingAutoStrategy | null
+  riskOverride?: RoutingRiskClass | null
+  acceptanceCriteria?: readonly string[]
+  /** Per-run base/integration branch (TASK-101). Distinct from the worktree `branch` name. */
+  taskBaseBranch?: string | null
 }): CreateRunInput {
   const {
     task,
@@ -446,10 +459,15 @@ export function buildCreateRunBody(opts: {
     dispatch,
     readOnly,
     inPlaceByDefault,
+    routingMode,
+    routingStrategy,
+    riskOverride,
+    acceptanceCriteria,
+    taskBaseBranch,
   } = opts
   const asking = readOnly === true && variants <= 1 && !dispatch
   const inPlace = worktree === false && variants <= 1 && !dispatch && !asking
-  return {
+  const body: CreateRunInput = {
     task,
     ...(source?.source === 'skill'
       ? { steps: [{ id: 'task', name: source.ref, skill: source.ref, prompt: '{{task}}' }] }
@@ -478,6 +496,15 @@ export function buildCreateRunBody(opts: {
     todoId: todoId || undefined,
     dispatch: dispatch ?? undefined,
   }
+  return withRoutingCreateFields(body, {
+    routingMode: routingMode ?? null,
+    routingStrategy,
+    riskOverride,
+    acceptanceCriteria,
+    runner,
+    model: modelsLocked ? '' : model,
+    taskBaseBranch,
+  })
 }
 
 /**

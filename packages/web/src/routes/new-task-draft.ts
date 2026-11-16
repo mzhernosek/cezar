@@ -6,6 +6,14 @@ import {
 } from '@open-mercato/cezar-api-client'
 import type { PendingAttachment } from '@/components/composer/composer-attachments'
 import { RUNNERS, type TaskSource } from './new-task-form'
+import {
+  EMPTY_ROUTING_DRAFT,
+  normalizeRoutingDraft,
+  type TaskRoutingAutoStrategy,
+  type TaskRoutingDraft,
+  type TaskRoutingMode,
+} from './new-task-routing'
+import type { RoutingRiskClass } from '@open-mercato/cezar-api-client'
 
 /**
  * The new-task draft store (spec: "Queued form state survives navigation (draft store)").
@@ -54,6 +62,17 @@ export interface NewTaskDraft {
   /** The Ask chip (spec 2026-10-20-trunk-based-projects): a read-only task. Absent = the
    *  project decides (a trunk-based project asks when the message is a question). Per task, never sticky. */
   readOnly?: boolean
+  /**
+   * Routing mode (TASK-102). `null` = never touched → no `taskMetadata` on create (legacy path).
+   * Distinct from the autonomous/supervised "Mode" pill below Options.
+   */
+  routingMode?: TaskRoutingMode | null
+  /** Auto strategy when `routingMode === 'auto'`. `null` → balanced. */
+  routingStrategy?: TaskRoutingAutoStrategy | null
+  riskOverride?: RoutingRiskClass | null
+  acceptanceCriteria?: string[]
+  /** Per-run base/integration branch. Empty/null → project base stands. */
+  taskBaseBranch?: string | null
 }
 
 export interface ComposerRunModeInput {
@@ -204,6 +223,12 @@ export function composerOptionsSummary(input: {
   dispatch: boolean
   /** An explicitly picked reasoning effort the model offers; null when left on the default. */
   effort: string | null
+  /** TASK-102 — routing choices that differ from the untouched (legacy) default. */
+  routingMode?: TaskRoutingMode | null
+  routingStrategy?: TaskRoutingAutoStrategy | null
+  riskOverride?: RoutingRiskClass | null
+  acceptanceCount?: number
+  taskBaseBranch?: string | null
 }): { id: string; label: string }[] {
   const summary: { id: string; label: string }[] = []
   if (input.variants > 1) summary.push({ id: 'variants', label: `×${input.variants} variants` })
@@ -215,6 +240,22 @@ export function composerOptionsSummary(input: {
   }
   if (input.dispatch) summary.push({ id: 'dispatch', label: 'dispatch' })
   if (input.effort) summary.push({ id: 'effort', label: `effort ${input.effort}` })
+  if (input.routingMode) {
+    summary.push({
+      id: 'routing',
+      label: input.routingMode === 'auto'
+        ? `routing ${input.routingStrategy ?? 'balanced'}`
+        : 'routing manual',
+    })
+  }
+  if (input.riskOverride) summary.push({ id: 'risk', label: `risk ${input.riskOverride}` })
+  if (input.acceptanceCount && input.acceptanceCount > 0) {
+    summary.push({
+      id: 'acceptance',
+      label: input.acceptanceCount === 1 ? '1 criterion' : `${input.acceptanceCount} criteria`,
+    })
+  }
+  if (input.taskBaseBranch) summary.push({ id: 'task-base', label: `base ${input.taskBaseBranch}` })
   return summary
 }
 
@@ -230,6 +271,7 @@ const EMPTY: NewTaskDraft = {
   autonomous: null,
   generateFollowups: null,
   dispatch: null,
+  ...EMPTY_ROUTING_DRAFT,
 }
 
 const STORAGE_KEY = 'cez-new-task-draft'
@@ -253,6 +295,7 @@ function storageKey(projectId: string | null): string {
  *  store must survive a hand-edited or older-shape localStorage value without throwing. */
 function normalize(raw: unknown): NewTaskDraft {
   const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+  const routing: TaskRoutingDraft = normalizeRoutingDraft(obj)
   return {
     text: typeof obj.text === 'string' ? obj.text : '',
     source: isSource(obj.source) ? obj.source : null,
@@ -270,6 +313,11 @@ function normalize(raw: unknown): NewTaskDraft {
       typeof obj.generateFollowups === 'boolean' ? obj.generateFollowups : null,
     dispatch: normalizeDispatchIntent(obj.dispatch),
     ...(typeof obj.readOnly === 'boolean' ? { readOnly: obj.readOnly } : {}),
+    routingMode: routing.routingMode,
+    routingStrategy: routing.routingStrategy,
+    riskOverride: routing.riskOverride,
+    acceptanceCriteria: routing.acceptanceCriteria,
+    taskBaseBranch: routing.taskBaseBranch,
   }
 }
 
@@ -356,8 +404,16 @@ export function writeDraft(next: NewTaskDraft, projectId: string | null = null):
  *  skill; picking one again is one click. */
 export function clearStartedDraft(projectId: string | null = null): void {
   // A branch name is per-task — two tasks cannot both create it — while the toggle stays sticky.
-  const { branchName: _spent, readOnly: _asked, ...kept } = readDraft(projectId)
-  writeDraft({ ...kept, text: '', source: null }, projectId)
+  // Acceptance criteria and per-run base are also per-task; routing mode/strategy/risk stay as
+  // a way of working (same rule as runner/model).
+  const {
+    branchName: _spent,
+    readOnly: _asked,
+    acceptanceCriteria: _criteria,
+    taskBaseBranch: _base,
+    ...kept
+  } = readDraft(projectId)
+  writeDraft({ ...kept, text: '', source: null, acceptanceCriteria: [], taskBaseBranch: null }, projectId)
 }
 
 /** Options → "Reset to defaults": every remembered way-of-working value back to "never chosen",

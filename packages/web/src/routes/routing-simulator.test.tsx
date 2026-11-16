@@ -146,4 +146,44 @@ describe('the routing preview (ROUTE-205)', () => {
     renderSimulator('   ')
     expect(screen.getByRole('button', { name: /simulate/i })).toHaveProperty('disabled', true)
   })
+
+  it('reports a blocked admission through onAdmissionMessage (TASK-102)', async () => {
+    const blocked: RoutingSimulation = {
+      ...selected,
+      status: 'blocked',
+      decision: {
+        ...selected.decision!,
+        choice: null,
+        blockedReason: 'NO_ELIGIBLE_AGENT',
+        reasons: ['blocked: NO_ELIGIBLE_AGENT — empty field'],
+      },
+    }
+    simulateRouting.mockResolvedValue(blocked)
+    const onAdmissionMessage = vi.fn()
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <LocaleProvider initialPreference="en">
+          <RoutingSimulator
+            task="blocked task"
+            routingMode="auto"
+            strategy="balanced"
+            onAdmissionMessage={onAdmissionMessage}
+          />
+        </LocaleProvider>
+      </QueryClientProvider>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /simulate/i }))
+    await waitFor(() => expect(simulateRouting).toHaveBeenCalledWith({
+      task: 'blocked task',
+      strategy: 'balanced',
+    }))
+    await waitFor(() => expect(screen.getByText(/No agent can take this task/i)).toBeTruthy())
+    await waitFor(() =>
+      expect(onAdmissionMessage).toHaveBeenCalledWith(
+        expect.stringMatching(/cannot admit|NO_ELIGIBLE_AGENT/i),
+      ),
+    )
+  })
 })

@@ -1,13 +1,20 @@
 import { useMutation } from '@tanstack/react-query'
 import { RouteIcon, SparklesIcon, TriangleAlertIcon } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { simulateRouting } from '@/api/client'
-import type { RoutingSimulateRequest, RoutingSimulation } from '@open-mercato/cezar-api-client'
+import type {
+  RoutingAutoStrategy,
+  RoutingRiskClass,
+  RoutingSimulateRequest,
+  RoutingSimulation,
+  Runner,
+} from '@open-mercato/cezar-api-client'
 import { useT } from '@/components/locale-provider'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
+import { ROUTING_AUTO_STRATEGIES, type TaskRoutingMode } from './new-task-routing'
 
 /**
  * The routing simulator (ROUTE-205): "what would routing do with this task?" — asked before
@@ -21,12 +28,12 @@ import { cn } from '@/lib/utils'
  * Copy goes through OPS-802 keys (`routing.preview.*`); the router's own `reasons` stay as the
  * server wrote them so the preview and the decision journal cannot diverge.
  *
- * The strategies offered are the router's own (economy, balanced, quality). `custom` is left out
- * on purpose: it means "the task's own weight overrides", and there is nothing to override here.
+ * TASK-102 wires the composer's Auto/Manual choices in as controlled props so the preview asks
+ * the same question the create body will. When those props are absent the card keeps its own
+ * local strategy picker (ROUTE-205 standalone behavior).
  */
 
-const STRATEGIES = ['economy', 'balanced', 'quality'] as const
-type Strategy = (typeof STRATEGIES)[number]
+const LOCAL_STRATEGIES = ['economy', 'balanced', 'quality'] as const
 
 /** The one line that says WHAT this is, so nobody reads the answer as a running task. */
 function SimulationHeadline({ simulation }: { simulation: RoutingSimulation }) {
@@ -127,19 +134,96 @@ function SimulationCandidates({ simulation }: { simulation: RoutingSimulation })
   )
 }
 
+export interface RoutingSimulatorProps {
+  task: string
+  /** TASK-102 — composer's routing mode. Absent → local strategy picker (ROUTE-205). */
+  routingMode?: TaskRoutingMode | null
+  strategy?: RoutingAutoStrategy | null
+  riskOverride?: RoutingRiskClass | null
+  manualRunner?: Runner
+  manualModel?: string
+  /** Fired when a simulation answer carries an admission block / policy error (TASK-102). */
+  onAdmissionMessage?: (message: string | null) => void
+}
+
 /**
  * The simulator card. `task` is the text being composed — the composer owns it, and this only
  * reads it, so the preview can never disagree with what would be submitted.
  */
-export function RoutingSimulator({ task }: { task: string }) {
+export function RoutingSimulator({
+  task,
+  routingMode = null,
+  strategy: controlledStrategy = null,
+  riskOverride = null,
+  manualRunner,
+  manualModel,
+  onAdmissionMessage,
+}: RoutingSimulatorProps) {
   const t = useT()
-  const [strategy, setStrategy] = useState<Strategy>('balanced')
+  const controlled = routingMode !== null && routingMode !== undefined
+  const [localStrategy, setLocalStrategy] = useState<(typeof LOCAL_STRATEGIES)[number]>('balanced')
   const mutation = useMutation({
     mutationFn: (input: RoutingSimulateRequest) => simulateRouting(input),
   })
 
   const trimmed = task.trim()
   const simulation = mutation.data
+  const effectiveStrategy: RoutingAutoStrategy =
+    controlled && routingMode === 'auto'
+      ? (controlledStrategy ?? 'balanced')
+      : localStrategy
+
+  useEffect(() => {
+    if (!onAdmissionMessage) return
+    if (mutation.isError) {
+      onAdmissionMessage(
+        t('routing.preview.error', {
+          detail:
+            mutation.error instanceof Error
+              ? mutation.error.message
+              : t('routing.preview.errorFallback'),
+        }),
+      )
+      return
+    }
+    if (!simulation) {
+      onAdmissionMessage(null)
+      return
+    }
+    if (simulation.status === 'blocked') {
+      onAdmissionMessage(
+        t('routing.admission.blocked', {
+          detail: simulation.decision?.reasons[0] ?? t('routing.admission.blockedFallback'),
+        }),
+      )
+      return
+    }
+    if (simulation.mode === 'error') {
+      onAdmissionMessage(
+        t('routing.admission.error', {
+          detail: simulation.reason ?? t('routing.admission.errorFallback'),
+        }),
+      )
+      return
+    }
+    onAdmissionMessage(null)
+  }, [mutation.isError, mutation.error, simulation, onAdmissionMessage, t])
+
+  const requestBody = (): RoutingSimulateRequest => {
+    if (controlled && routingMode === 'manual') {
+      return {
+        task: trimmed,
+        ...(riskOverride ? { riskOverride } : {}),
+        ...(manualRunner ? { manualRunner } : {}),
+        ...(manualModel ? { manualModel } : {}),
+      }
+    }
+    return {
+      task: trimmed,
+      strategy: effectiveStrategy,
+      ...(riskOverride ? { riskOverride } : {}),
+    }
+  }
 
   return (
     <section
@@ -153,16 +237,14 @@ export function RoutingSimulator({ task }: { task: string }) {
           {t('routing.preview.title')}
         </p>
         <div className="flex items-center gap-2">
-          {/* The strategy picker appears with the first ANSWER, not before it: the composer
-              renders this card on every keystroke, and a picker nobody asked for is weight
-              the page pays for a preview that may never be asked for. */}
-          {simulation ? (
-            <Select value={strategy} onValueChange={(value) => setStrategy(value as Strategy)}>
+          {/* Local strategy picker only when the composer is not driving the choice. */}
+          {!controlled && simulation ? (
+            <Select value={localStrategy} onValueChange={(value) => setLocalStrategy(value as (typeof LOCAL_STRATEGIES)[number])}>
               <SelectTrigger aria-label={t('routing.preview.strategy')} className="h-8 w-32 text-label">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {STRATEGIES.map((value) => (
+                {LOCAL_STRATEGIES.map((value) => (
                   <SelectItem key={value} value={value}>
                     {t(`task.strategy.${value}`)}
                   </SelectItem>
@@ -170,12 +252,17 @@ export function RoutingSimulator({ task }: { task: string }) {
               </SelectContent>
             </Select>
           ) : null}
+          {controlled && routingMode === 'auto' ? (
+            <span data-slot="routing-simulator-strategy" className="text-label text-muted-foreground">
+              {t(`task.strategy.${effectiveStrategy}`)}
+            </span>
+          ) : null}
           <Button
             type="button"
             variant="outline"
             size="sm"
             disabled={trimmed.length === 0 || mutation.isPending}
-            onClick={() => mutation.mutate({ task: trimmed, strategy })}
+            onClick={() => mutation.mutate(requestBody())}
           >
             <SparklesIcon aria-hidden="true" />
             {mutation.isPending ? t('routing.preview.simulating') : t('routing.preview.simulate')}
@@ -206,3 +293,6 @@ export function RoutingSimulator({ task }: { task: string }) {
     </section>
   )
 }
+
+/** Re-export so callers can list the same Auto strategies the create body accepts. */
+export { ROUTING_AUTO_STRATEGIES }

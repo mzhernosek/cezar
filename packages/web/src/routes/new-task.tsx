@@ -12,13 +12,14 @@ import {
   FolderOpenIcon,
   GitCommitHorizontalIcon,
   SquareIcon,
+  TriangleAlertIcon,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link as GlobalLink, useParams, useSearchParams } from 'react-router'
 
 import { Link, useNavigate } from '@/lib/project-router'
 
-import { createRun, getLaunchKey, putConfig, putUiState } from '@/api/client'
+import { createRun, getLaunchKey, putConfig, putUiState, simulateRouting } from '@/api/client'
 import { useProjectScope } from '@/api/project-scope-context'
 import { hasAccountChoice, useAgentAccounts, useSelectedAccountCheck } from '@/api/agent-accounts'
 import {
@@ -115,8 +116,17 @@ import {
   type TaskSource,
 } from './new-task-form'
 import { parseNewTaskParams } from './new-task-params'
+import {
+  ROUTING_AUTO_STRATEGIES,
+  ROUTING_RISKS,
+  routingSimulateInput,
+  type TaskRoutingAutoStrategy,
+  type TaskRoutingMode,
+} from './new-task-routing'
 import { RoutingSimulator } from './routing-simulator'
+import { useT } from '@/components/locale-provider'
 import { trackMessageSent, trackTaskScheduled } from '@/lib/telemetry'
+import type { RoutingRiskClass } from '@open-mercato/cezar-api-client'
 
 // Keep recovery across route changes and reloads in this tab. Storage can be unavailable;
 // the memory copy still protects navigation within the running cockpit.
@@ -162,6 +172,8 @@ function basename(path: string | undefined): string | undefined {
  * web/app.js, verbatim (see new-task-autostart.ts for the verified semantics).
  */
 export function NewTaskRoute() {
+  const t = useT()
+  const [admissionMessage, setAdmissionMessage] = useState<string | null>(null)
   const [search] = useSearchParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -619,6 +631,13 @@ export function NewTaskRoute() {
       setRecovering(false)
     }
   }
+  const routingMode = draft.routingMode ?? null
+  const routingStrategy = draft.routingStrategy ?? null
+  const riskOverride = draft.riskOverride ?? null
+  const acceptanceCriteria = draft.acceptanceCriteria ?? []
+  const taskBaseBranch = draft.taskBaseBranch ?? null
+  const effectiveRunner = runner ?? defaultRunner ?? 'claude'
+
   // Trimmed on both sides: the composer submits the trimmed body, so the preview must match it.
   const taskBody = (text: string, submitted: AttachmentEntry[]) => {
     return buildCreateRunBody({
@@ -627,7 +646,7 @@ export function NewTaskRoute() {
         model,
         reasoningEffort,
         modelsLocked,
-        runner: runner ?? defaultRunner ?? 'claude',
+        runner: effectiveRunner,
         runnerExplicit: draft.runner !== null,
         agentProfile,
         defaultRunner,
@@ -647,6 +666,11 @@ export function NewTaskRoute() {
         dispatch,
         readOnly: askOn,
         inPlaceByDefault,
+        routingMode,
+        routingStrategy,
+        riskOverride,
+        acceptanceCriteria,
+        taskBaseBranch,
       })
   }
   const schedulingDisabledReason = images.length ? 'Remove attachments to schedule this task.' : deepLink.todo ? 'Tasks linked to a todo can only start now.' : health.data?.capabilities?.automations !== true ? 'Scheduling is disabled on this server.' : undefined
@@ -689,6 +713,41 @@ export function NewTaskRoute() {
       throw new Error('Still loading workflows and skills — try again in a second.')
     }
     const body = taskBody(text, submitted)
+    // TASK-102: Auto create preflights admission through the published simulator so a blocked
+    // field is visible in the composer before a run is queued to fail.
+    if (routingMode === 'auto' && !startChoice) {
+      let simulation
+      try {
+        simulation = await simulateRouting(
+          routingSimulateInput({
+            task: text.trim(),
+            routingMode,
+            routingStrategy,
+            riskOverride,
+            runner: effectiveRunner,
+            model: modelsLocked ? '' : model,
+          }),
+        )
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : t('routing.admission.blockedFallback')
+        const message = t('routing.admission.blocked', { detail })
+        setAdmissionMessage(message)
+        throw new Error(message)
+      }
+      if (simulation.status === 'blocked') {
+        const detail = simulation.decision?.reasons[0] ?? t('routing.admission.blockedFallback')
+        const message = t('routing.admission.blocked', { detail })
+        setAdmissionMessage(message)
+        throw new Error(message)
+      }
+      if (simulation.mode === 'error') {
+        const detail = simulation.reason ?? t('routing.admission.errorFallback')
+        const message = t('routing.admission.error', { detail })
+        setAdmissionMessage(message)
+        throw new Error(message)
+      }
+      setAdmissionMessage(null)
+    }
     if (startChoice) {
       if (schedulingDisabledReason || !startChoice.preview || Date.parse(startChoice.preview.notBefore) <= Date.now() || startChoice.settingsKey !== previewSettingsKey(body)) throw new Error('Check the start time again after changing the task settings.')
       await sendSchedule({ task: body, start: startChoice.start, previewRevision: startChoice.preview.previewRevision, idempotencyKey: crypto.randomUUID() })
@@ -809,8 +868,34 @@ export function NewTaskRoute() {
     isolationChoosable: hasGit && !askOn && !worktreeForced,
     dispatch: dispatchOn,
     effort: effortOffered && draft.reasoningEffort ? reasoningEffort : null,
+    routingMode,
+    routingStrategy,
+    riskOverride,
+    acceptanceCount: acceptanceCriteria.length,
+    taskBaseBranch,
   })
   const optionRows: ComposerOptionRow[] = [
+    {
+      id: 'routing',
+      label: t('task.mode.label'),
+      wide: true,
+      control: (
+        <RoutingOptionsControls
+          mode={routingMode}
+          strategy={routingStrategy}
+          risk={riskOverride}
+          acceptance={acceptanceCriteria}
+          taskBaseBranch={taskBaseBranch}
+          branches={repo.data?.branches ?? []}
+          projectBase={baseBranch}
+          onMode={(next) => update({ routingMode: next })}
+          onStrategy={(next) => update({ routingStrategy: next })}
+          onRisk={(next) => update({ riskOverride: next })}
+          onAcceptance={(next) => update({ acceptanceCriteria: next })}
+          onTaskBaseBranch={(next) => update({ taskBaseBranch: next })}
+        />
+      ),
+    },
     { id: 'source', label: 'Skill · workflow', control: sourcePill },
     {
       id: 'variants',
@@ -1183,6 +1268,17 @@ export function NewTaskRoute() {
           </p>
         ) : null}
 
+        {admissionMessage ? (
+          <p
+            data-slot="routing-admission-error"
+            role="alert"
+            className="mt-2 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/[0.07] px-3 py-1.5 text-xs text-foreground"
+          >
+            <TriangleAlertIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-danger" />
+            <span>{admissionMessage}</span>
+          </p>
+        ) : null}
+
         {dispatchOn && (dispatchSettingsOpen || dispatchHintFlash) ? (
           <p
             data-slot="dispatch-hint"
@@ -1195,8 +1291,19 @@ export function NewTaskRoute() {
         ) : null}
 
         {/* The dry-run routing preview (ROUTE-205): what routing WOULD pick for this text,
-            answered before the task starts — and starting nothing. */}
-        {draft.text.trim().length > 0 ? <RoutingSimulator task={draft.text} /> : null}
+            answered before the task starts — and starting nothing. TASK-102 feeds the same
+            Auto/Manual choices the create body carries, and surfaces admission blocks above. */}
+        {draft.text.trim().length > 0 ? (
+          <RoutingSimulator
+            task={draft.text}
+            routingMode={routingMode}
+            strategy={routingStrategy}
+            riskOverride={riskOverride}
+            manualRunner={effectiveRunner}
+            manualModel={modelsLocked ? undefined : model || undefined}
+            onAdmissionMessage={setAdmissionMessage}
+          />
+        ) : null}
 
         <ComposerTips
           anchorRoot={tipsRoot}
@@ -1459,6 +1566,123 @@ function ProjectPill({
         </Command>
       </PopoverContent>
     </Popover>
+  )
+}
+
+/**
+ * TASK-102 — Auto/Manual routing controls for the Options panel.
+ *
+ * Kept as one wide row so advanced routing fields stay collapsed behind Options (spec §11.2)
+ * without competing with the autonomous/supervised "Mode" pill.
+ */
+function RoutingOptionsControls({
+  mode,
+  strategy,
+  risk,
+  acceptance,
+  taskBaseBranch,
+  branches,
+  projectBase,
+  onMode,
+  onStrategy,
+  onRisk,
+  onAcceptance,
+  onTaskBaseBranch,
+}: {
+  mode: TaskRoutingMode | null
+  strategy: TaskRoutingAutoStrategy | null
+  risk: RoutingRiskClass | null
+  acceptance: readonly string[]
+  taskBaseBranch: string | null
+  branches: readonly string[]
+  projectBase: string | undefined
+  onMode: (next: TaskRoutingMode) => void
+  onStrategy: (next: TaskRoutingAutoStrategy) => void
+  onRisk: (next: RoutingRiskClass | null) => void
+  onAcceptance: (next: string[]) => void
+  onTaskBaseBranch: (next: string | null) => void
+}) {
+  const t = useT()
+  const displayMode: TaskRoutingMode = mode ?? 'manual'
+  const displayStrategy = strategy ?? 'balanced'
+  return (
+    <div data-slot="routing-options" className="flex w-full flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <PickerPill
+          slot="routing-mode-pill"
+          ariaLabel={t('task.mode.label')}
+          label={t(`task.mode.${displayMode}`)}
+          value={displayMode}
+          hint="Auto lets routing pick the agent; Manual keeps the runner and model you chose"
+          onPick={(next) => onMode(next as TaskRoutingMode)}
+          options={[
+            { value: 'auto', label: t('task.mode.auto'), desc: 'Routing picks the agent and model for this task' },
+            { value: 'manual', label: t('task.mode.manual'), desc: 'Use the agent and model selected above' },
+          ]}
+        />
+        {displayMode === 'auto' ? (
+          <PickerPill
+            slot="routing-strategy-pill"
+            ariaLabel={t('task.strategy.label')}
+            label={t(`task.strategy.${displayStrategy}`)}
+            value={displayStrategy}
+            onPick={(next) => onStrategy(next as TaskRoutingAutoStrategy)}
+            options={ROUTING_AUTO_STRATEGIES.map((value) => ({
+              value,
+              label: t(`task.strategy.${value}`),
+            }))}
+          />
+        ) : null}
+        <PickerPill
+          slot="routing-risk-pill"
+          ariaLabel={t('task.risk.label')}
+          label={risk ? t(`task.risk.${risk}`) : t('task.risk.none')}
+          value={risk ?? ''}
+          onPick={(next) => onRisk(next === '' ? null : (next as RoutingRiskClass))}
+          options={[
+            { value: '', label: t('task.risk.none'), desc: 'Let the classifier decide the risk class' },
+            ...ROUTING_RISKS.map((value) => ({ value, label: t(`task.risk.${value}`) })),
+          ]}
+        />
+      </div>
+      <label className="block text-label text-muted-foreground">
+        <span className="mb-1 block">{t('task.acceptance.label')}</span>
+        <textarea
+          data-slot="acceptance-criteria"
+          aria-label={t('task.acceptance.label')}
+          placeholder={t('task.acceptance.placeholder')}
+          value={acceptance.join('\n')}
+          onChange={(event) => onAcceptance(event.target.value.split('\n'))}
+          rows={Math.min(4, Math.max(2, acceptance.length + 1))}
+          className="w-full resize-y rounded-md border border-border bg-background px-2 py-1.5 text-ui text-foreground placeholder:text-soft-foreground"
+        />
+        <span className="mt-1 block text-meta">{t('task.acceptance.hint')}</span>
+      </label>
+      <label className="block text-label text-muted-foreground">
+        <span className="mb-1 block">{t('task.baseBranch.label')}</span>
+        <PickerPill
+          slot="task-base-pill"
+          ariaLabel={t('task.baseBranch.label')}
+          label={
+            <span className="font-mono text-meta">
+              {taskBaseBranch ?? projectBase ?? t('task.baseBranch.placeholder')}
+            </span>
+          }
+          value={taskBaseBranch ?? ''}
+          hint={t('task.baseBranch.hint')}
+          onPick={(value) => onTaskBaseBranch(value === '' ? null : value)}
+          searchPlaceholder="Search branches…"
+          options={[
+            {
+              value: '',
+              label: t('task.baseBranch.placeholder'),
+              desc: projectBase ? `Project base is ${projectBase}` : 'Uses the project base branch',
+            },
+            ...branches.map((branch) => ({ value: branch, label: branch })),
+          ]}
+        />
+      </label>
+    </div>
   )
 }
 
