@@ -3,6 +3,7 @@ import type { QueueWaitReason } from '@open-mercato/cezar-api-client'
 export function queueWaitLabel(reason: QueueWaitReason | undefined, timeZone?: string): string | undefined {
   if (!reason) return undefined
   if (reason.kind === 'account-resume') return "Waiting for this account's automatic resume"
+  if (reason.kind === 'account-cap') return 'Waiting for a free slot on this account'
   timeZone ??= reason.timeZone
   const until = new Date(reason.until)
   const time = timeZone

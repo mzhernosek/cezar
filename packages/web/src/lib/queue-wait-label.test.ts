@@ -18,6 +18,10 @@ it('keeps the account-resume wording and passes no reason through', () => {
   expect(queueWaitLabel(undefined)).toBeUndefined()
 })
 
+it('names the account-cap wait (ROUTE-206)', () => {
+  expect(queueWaitLabel({ kind: 'account-cap' })).toBe('Waiting for a free slot on this account')
+})
+
 it('uses the server zone carried with a reset reason at both default call sites', () => {
   expect(queueWaitLabel({ ...reason, timeZone: 'Europe/Warsaw' })).toBe('Waiting for usage limit reset · 18:30 · Europe/Warsaw')
 })

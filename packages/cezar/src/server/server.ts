@@ -1683,6 +1683,9 @@ export function createApp(deps: ServerDeps) {
       return listProjects(selector);
     },
     semaphore: deps.semaphore,
+    // ROUTE-206: the queue's routing pass reuses the warm health snapshot (readHealth is a
+    // lazy closure over the cache defined below — invoked only when an Auto task is queued).
+    routingProbes: deps.backendProbes ?? (async () => (await readHealth()).checks),
   });
   const webhooks = deps.webhooks ?? (webhooksEnabled() ? new WebhookCoordinator({
     mode: () => capabilities().localHandoff ? 'local' : 'hosted',
@@ -8902,6 +8905,10 @@ export function startServer(deps: ServerDeps, port: number): ServerType & { shut
   const sharedContexts = deps.contexts ?? new ProjectContexts({
     listProjects,
     semaphore: deps.semaphore,
+    // ROUTE-206: the queue's routing pass probes through the injected backend checks when a
+    // test/host provides them; otherwise each manager probes the host itself (once per newly
+    // queued Auto task).
+    ...(deps.backendProbes ? { routingProbes: deps.backendProbes } : {}),
     automationStore: (projectId, root) => {
       const store = automationCoordinator.store(projectId, root)!;
       // A project registered out of process with automations already enabled has no other

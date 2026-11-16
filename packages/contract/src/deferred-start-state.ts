@@ -34,5 +34,7 @@ export type DeferredCreationRecord = z.infer<typeof deferredCreationRecordSchema
 export const queueWaitReasonSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('usage-reset'), until: z.string().datetime(), timeZone: z.string().optional() }),
   z.object({ kind: z.literal('account-resume') }),
+  /** ROUTE-206: the run's account is at its routing concurrency cap; it starts when a slot frees. */
+  z.object({ kind: z.literal('account-cap') }),
 ]);
 export type QueueWaitReason = z.infer<typeof queueWaitReasonSchema>;

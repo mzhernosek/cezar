@@ -176,6 +176,30 @@ export const routingDecisionSchema = z.object({
 export type RoutingDecision = z.infer<typeof routingDecisionSchema>;
 
 /**
+ * The outcome of a LIVE routing decision as the run record carries it (ROUTE-206) — the
+ * queue's slot reservation: which account the run was routed to, or that it is waiting out
+ * a cooldown (`blockedUntil`) or was blocked outright (`blockedReason`). The full decision
+ * (eligible/excluded lists, factors, reasons) stays in the decision journal; the record
+ * keeps only what admission and restart recovery read, so a restart re-adopts the SAME
+ * account instead of re-deciding.
+ */
+export const runRoutingOutcomeSchema = z.object({
+  /** The router policy version that produced the decision (`ROUTER_POLICY_VERSION`). */
+  version: z.number().int(),
+  /** ISO instant the decision was made. */
+  decidedAt: z.string().datetime(),
+  /** The chosen backend/account. Absent on a blocked decision. */
+  backend: runnerSchema.optional(),
+  accountId: z.string().optional(),
+  model: z.string().optional(),
+  /** No candidate could run at all (FR-203's markBlocked). */
+  blockedReason: z.literal('NO_ELIGIBLE_AGENT').optional(),
+  /** Transient block: every available account is in a quota cooldown until this instant. */
+  blockedUntil: z.string().datetime().optional(),
+});
+export type RunRoutingOutcome = z.infer<typeof runRoutingOutcomeSchema>;
+
+/**
  * The simulator's request (ROUTE-205): the task text plus the choices a task would carry.
  *
  * `strategy` is the TASK's own strategy (TASK-101's `taskMetadata.strategy`), so asking for

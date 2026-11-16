@@ -169,6 +169,14 @@ import {
 } from '../workspace/agent-fallback.ts';
 import { DEFAULT_IDLE_TIMEOUT_MINUTES } from '../workspace/config.ts';
 import { WorkspaceSemaphore, type AccountHolds } from '../workspace/semaphore.ts';
+import { detectEnvironment, type BackendCheck } from '../core/backend-detect.ts';
+import { buildCapabilityRegistry } from '../routing/capability-registry.ts';
+import { accountCapFor, cooldownRetryAt } from '../routing/account-admission.ts';
+import { appendRoutingDecision } from '../routing/decision-journal.ts';
+import { readStoredQuotaObservations } from '../routing/live-facts.ts';
+import { loadRoutingConcurrency, resolveRoutingPolicyFor, type RoutingResolution } from '../routing/policy.ts';
+import { routeTask, type RouterCandidate } from '../routing/router.ts';
+import { classifyTaskByRules } from '../routing/task-classifier.ts';
 import { SecretStore } from '../workspace/secrets.ts';
 import { loadWorkspaceConfig, PROJECT_ID_RE } from '../workspace/config.ts';
 import type { ProviderId } from '../core/provider-auth.ts';
@@ -1605,6 +1613,9 @@ export class RunManager {
   /** See the constructor option of the same name. */
   private readonly prWatchProbe: PrWatchProbe;
 
+  /** See the constructor option of the same name. */
+  private readonly routingProbes: () => Promise<readonly BackendCheck[]>;
+
   /** Per-execution grants retained while a live session waits for follow-up. */
   private readonly trackerCapabilities = new Map<string, { epoch: unknown; tokens: Set<string> }>();
 
@@ -1634,11 +1645,16 @@ export class RunManager {
       branchNameWaitMs?: number;
       /** Reads a monitored PR's fingerprint (#2040); tests inject a fake forge. */
       prWatchProbe?: PrWatchProbe;
+      /** The CLI availability probe ROUTE-206's queue routing pass builds its candidate
+       *  registry from. Production wires the server's health-cache snapshot; the default
+       *  probes the host directly (once per newly queued Auto task, never per sweep). */
+      routingProbes?: () => Promise<readonly BackendCheck[]>;
     } = {},
   ) {
     this.dataDir = join(repoRoot, '.ai/cezar');
     this.branchNameWaitMs = options.branchNameWaitMs ?? BRANCH_NAME_WAIT_MS;
     this.prWatchProbe = options.prWatchProbe ?? fetchPrWatchFingerprint;
+    this.routingProbes = options.routingProbes ?? detectEnvironment;
     this.projectId = options.projectId;
     this.secrets = options.secrets ?? new SecretStore();
     this.semaphore = options.semaphore ?? new WorkspaceSemaphore();
@@ -1648,6 +1664,7 @@ export class RunManager {
       oldestQueuedAt: () => this.oldestQueuedAt(),
       newestPromotionAt: () => this.newestPromotionAt(),
       accountHolds: () => this.accountHolds(),
+      accountOccupancy: () => this.accountOccupancy(),
       refreshQueueReasons: () => this.refreshQueueReasons(),
       activeRuns: () => this.store.listRuns().filter((r) => RESTART_SENSITIVE.has(r.status)).length,
     });
@@ -2215,6 +2232,33 @@ export class RunManager {
   }
 
   /**
+   * Slot-holders per agent account (ROUTE-206), keyed by `runAccountKey`. The count mirrors
+   * `busySlots()` — `waiting` and slot-exempt monitoring runs hold no slot and hold no account
+   * concurrency either — and includes `starting` runs, so two dequeues in the same sweep (or a
+   * sweep racing a restart's recovery) cannot both claim an account's last slot. Read from the
+   * durable records plus the in-memory active set, so a restarted manager counts exactly what
+   * it re-adopted.
+   */
+  private accountOccupancy(): Map<string, number> {
+    const counts = new Map<string, number>();
+    const add = (runId: string) => {
+      const run = this.store.getRun(runId);
+      if (!run) return;
+      // A holding run always carries the runner it runs on (execute persists it; the routing
+      // pass persists a queued run's choice), so the 'claude' fallback is unreachable in
+      // practice — spelled out rather than `!` so a future record shape degrades, not throws.
+      const key = runAccountKey(run, run.runner ?? 'claude', this.askingAccounts());
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    };
+    for (const runId of this.active.keys()) {
+      if (this.waiting.has(runId) || this.monitoring.has(runId)) continue;
+      add(runId);
+    }
+    for (const runId of this.starting) add(runId);
+    return counts;
+  }
+
+  /**
    * Park a run in the monitoring set — the ONE entry, so `unitParents ⊆ monitoring` cannot be
    * half-applied across the two near-identical turn-end handlers (AGENTS.md § "Find every
    * construction site of a shared in-memory object").
@@ -2393,9 +2437,17 @@ export class RunManager {
         if (this.queue.length > 0 && !forced) await this.refreshAccounts();
         const holds = this.queue.length > 0 && !forced ? this.semaphore.accountHolds() : NO_HOLDS;
         const anyHold = holds.deadline.size > 0 || holds.inFlight.size > 0;
-        // Only pay for the config read when something is actually held: a queued record may name
-        // no runner, and then the account it would use is the configured default.
-        const defaultRunner = anyHold ? (await loadConfig(this.repoRoot)).defaultRunner : undefined;
+        // ROUTE-206: route queued Auto tasks before admission reads their account — the
+        // decision persists the run's backend/account (its slot reservation in this queue),
+        // and a run whose whole field sits in a quota cooldown waits the reset out here
+        // instead of starting into a closed window.
+        await this.routeQueuedTasks();
+        // ROUTE-206: per-account concurrency caps (`routing.concurrency`), enforced below
+        // against the workspace-wide occupancy. Absent caps are the zero-config default.
+        const routingCaps = this.queue.length > 0 ? loadRoutingConcurrency({ repoRoot: this.repoRoot }) : undefined;
+        // Only pay for the config read when something is actually held or capped: a queued
+        // record may name no runner, and then the account it would use is the configured default.
+        const defaultRunner = anyHold || routingCaps ? (await loadConfig(this.repoRoot)).defaultRunner : undefined;
         // TASK-104: the dependency index is worth a full scan only when some task
         // actually declared predecessors; a queue of legacy records skips it whole.
         const allRuns = this.queue.length > 0 ? this.store.listRuns() : [];
@@ -2412,7 +2464,18 @@ export class RunManager {
             if (queued && taskDependencyBlocker(queued, dependencyIndex)) return false;
           }
           const queued = this.store.getRun(id);
+          // ROUTE-206: a routing cooldown deferral waits its reset out (the expiry timer
+          // armed by the routing pass is the wake that re-routes it).
+          const blockedUntil = queued?.routingDecision?.blockedUntil;
+          if (blockedUntil && Date.parse(blockedUntil) > Date.now()) return false;
           if (queued && anyHold && accountHeldFor(queued, holds, defaultRunner ?? 'claude', this.askingAccounts(), this.pendingJobs.get(id)?.workflow)) return false;
+          // ROUTE-206: the account's concurrency cap, counted across the whole workspace —
+          // a routed run's persisted `runner`/`agentProfile` is what makes this key exact.
+          if (queued && routingCaps) {
+            const key = runAccountKey(queued, defaultRunner ?? 'claude', this.askingAccounts());
+            const cap = accountCapFor(routingCaps, key);
+            if (cap !== undefined && (this.semaphore.accountOccupancy().get(key) ?? 0) >= cap) return false;
+          }
           // "Start now" goes over `maxParallel` on purpose, but a non-git root still runs one at a time.
           if (this.startNowRequested.has(id)) return repo !== null || this.busySlots() < 1;
           return capacity();
@@ -2444,6 +2507,12 @@ export class RunManager {
           this.pendingContinuations.delete(runId);
           if (!job && !continuation) continue;
           if (continuation && this.retireRevokedFallback(runId, continuation.stepId)) continue;
+          // ROUTE-206: a starting run counts against its account's cap from THIS tick, so
+          // its key must be exact — persist the resolved default when the record names none
+          // (a routed run already carries its choice; execute re-persists the same value).
+          if (routingCaps && job && !this.store.getRun(runId)?.runner) {
+            this.store.updateRun(runId, { runner: defaultRunner ?? 'claude' });
+          }
           this.starting.add(runId);
           if (continuation) {
             const hydrated = this.hydrateQueuedContinuation(runId, continuation);
@@ -2494,6 +2563,154 @@ export class RunManager {
       } while (this.pumpAgain);
     } finally {
       this.pumping = false;
+    }
+  }
+
+  /**
+   * ROUTE-206 — routing's connection to the existing queue. One pass per sweep over queued
+   * runs that have no live decision yet: the task's policy resolution (ROUTE-203) decides
+   * whether routing applies at all (default OFF — a workspace that never opted in takes
+   * exactly the pre-routing path); an Auto task is classified (ROUTE-202), routed over the
+   * live capability and quota facts (ROUTE-201/207), and the decision is journaled
+   * (ROUTE-204) and persisted on the record. The queued record's `runner`/`agentProfile` IS
+   * its slot reservation: the cap gate below keys on it, and a restart re-adopts the same
+   * account instead of re-deciding.
+   *
+   * A blocked decision splits two ways (FR-203's markBlocked): a pure quota cooldown —
+   * every available account resets at a known instant — keeps the run QUEUED until the
+   * earliest reset, with the expiry timer as the wake that re-runs this pass over fresh
+   * facts; a field with nothing runnable at all fails the run loudly rather than letting it
+   * sit in the queue forever.
+   */
+  private async routeQueuedTasks(): Promise<void> {
+    const pending = this.queue.filter((id) => {
+      const run = this.store.getRun(id);
+      if (!run || run.status !== 'queued' || !this.pendingJobs.has(id)) return false;
+      const decision = run.routingDecision;
+      if (!decision) return true;
+      // A cooldown deferral re-routes once its instant has passed; a final decision stands.
+      return decision.blockedUntil !== undefined && Date.parse(decision.blockedUntil) <= Date.now();
+    });
+    if (pending.length === 0) return;
+
+    const auto: { id: string; task: string; metadata: RunRecord['taskMetadata']; resolution: Extract<RoutingResolution, { mode: 'auto' }> }[] = [];
+    for (const id of pending) {
+      const run = this.store.getRun(id);
+      const job = this.pendingJobs.get(id);
+      if (!run || !job) continue;
+      // A step's explicit runner/model outranks routing (ROUTE-203's workflow layer). Graph
+      // workflows are ROUTE-208's scope; a graph run keeps today's path here.
+      const step = job.workflow.graph
+        ? undefined
+        : job.workflow.steps.find((s) => stepKind(s) === 'agent' && (s.runner || s.model));
+      const resolution = resolveRoutingPolicyFor({
+        repoRoot: this.repoRoot,
+        ...(run.taskMetadata
+          ? {
+              task: {
+                ...(run.taskMetadata.strategy ? { strategy: run.taskMetadata.strategy } : {}),
+                ...(run.taskMetadata.manualRunner ? { manualRunner: run.taskMetadata.manualRunner } : {}),
+                ...(run.taskMetadata.manualModel ? { manualModel: run.taskMetadata.manualModel } : {}),
+              },
+            }
+          : {}),
+        ...(step
+          ? { workflow: { ...(step.runner ? { runner: step.runner } : {}), ...(step.model ? { model: step.model } : {}) } }
+          : {}),
+      });
+      if (resolution.mode === 'auto') auto.push({ id, task: run.task, metadata: run.taskMetadata, resolution });
+    }
+    if (auto.length === 0) return;
+
+    // The live facts, once per sweep: the CLI probe (the server's warm health cache in
+    // production), the registry built from it, and the quota readings already stored here.
+    const now = Date.now();
+    const checks = await this.routingProbes().catch(() => [] as readonly BackendCheck[]);
+    const registry = buildCapabilityRegistry(checks);
+    const quota = await readStoredQuotaObservations(this.repoRoot, now);
+
+    for (const { id, task, metadata, resolution } of auto) {
+      // Re-read both: the run may have left the queue while the probe was in flight.
+      const run = this.store.getRun(id);
+      const job = this.pendingJobs.get(id);
+      if (!run || !job || run.status !== 'queued') continue;
+      const classification = classifyTaskByRules({
+        task,
+        metadata: {
+          ...(metadata?.riskOverride ? { riskOverride: metadata.riskOverride } : {}),
+          ...(metadata?.labels ? { labels: metadata.labels } : {}),
+        },
+      });
+      const candidates: RouterCandidate[] = registry.map((entry) => ({
+        backend: entry.backend,
+        capabilities: entry,
+        ...(quota[entry.backend] ? { quota: quota[entry.backend] } : {}),
+      }));
+      const outcome = routeTask({ taskId: id, resolution, classification, candidates, now });
+      if (outcome.status === 'passthrough') continue;
+      appendRoutingDecision(this.dataDir, outcome.decision);
+      const decidedAt = new Date(outcome.decision.decidedAt).toISOString();
+      if (outcome.status === 'selected' && outcome.decision.choice) {
+        const choice = outcome.decision.choice;
+        this.store.updateRun(id, {
+          runner: choice.backend,
+          ...(choice.accountId ? { agentProfile: choice.accountId } : {}),
+          routingDecision: {
+            version: outcome.decision.version,
+            decidedAt,
+            backend: choice.backend,
+            ...(choice.accountId ? { accountId: choice.accountId } : {}),
+            ...(choice.model ? { model: choice.model } : {}),
+          },
+        });
+        this.pendingJobs.set(id, { ...job, input: { ...job.input, runner: choice.backend } });
+        this.store.appendEvent(id, {
+          type: 'lifecycle',
+          message: `routing chose ${choice.backend} (strategy ${outcome.decision.strategy}, router policy v${outcome.decision.version})`,
+        });
+        continue;
+      }
+      const retryAt = cooldownRetryAt(
+        candidates.map((candidate) => ({
+          available: candidate.capabilities.available,
+          ...(candidate.quota ? { quotaState: candidate.quota.state } : {}),
+          ...(candidate.quota?.resetAt !== undefined ? { resetAt: candidate.quota.resetAt } : {}),
+        })),
+        now,
+      );
+      if (retryAt !== undefined) {
+        const until = new Date(retryAt).toISOString();
+        this.store.updateRun(id, {
+          routingDecision: {
+            version: outcome.decision.version,
+            decidedAt,
+            blockedReason: 'NO_ELIGIBLE_AGENT',
+            blockedUntil: until,
+          },
+          queueWaitReason: { kind: 'usage-reset', until, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+        });
+        this.store.appendEvent(id, {
+          type: 'lifecycle',
+          message: `routing deferred the task — every available account is in a quota cooldown until ${until}`,
+        });
+        // The wake that advances the queue when the cooldown lifts.
+        this.armHoldExpiry(retryAt);
+        continue;
+      }
+      // Permanently blocked: leave the queue and fail loudly (FR-203's markBlocked).
+      const at = this.queue.indexOf(id);
+      if (at >= 0) this.queue.splice(at, 1);
+      this.pendingJobs.delete(id);
+      this.store.updateRun(id, {
+        status: 'failed',
+        error: outcome.decision.reasons[0] ?? 'blocked: NO_ELIGIBLE_AGENT',
+        finishedAt: new Date().toISOString(),
+        routingDecision: { version: outcome.decision.version, decidedAt, blockedReason: 'NO_ELIGIBLE_AGENT' },
+      });
+      this.store.appendEvent(id, {
+        type: 'lifecycle',
+        message: 'run failed — routing found no eligible agent (NO_ELIGIBLE_AGENT)',
+      });
     }
   }
 
@@ -4380,12 +4597,23 @@ export class RunManager {
 
   private applyQueueReasons(defaultRunner: RunnerId): void {
     const holds = this.semaphore.accountHolds();
-    for (const run of this.store.listRuns()) {
+    const runs = this.store.listRuns();
+    // ROUTE-206: the cap reason needs the caps and the live occupancy; read them only when
+    // something is actually queued (an idle list pays nothing).
+    const caps = runs.some((run) => run.status === 'queued') ? loadRoutingConcurrency({ repoRoot: this.repoRoot }) : undefined;
+    const occupancy = caps ? this.semaphore.accountOccupancy() : undefined;
+    const now = Date.now();
+    for (const run of runs) {
       const key = runAccountKey(run, defaultRunner, this.askingAccounts());
       const until = holds.deadlines?.get(key);
+      const blockedUntil = run.routingDecision?.blockedUntil;
+      const cap = caps ? accountCapFor(caps, key) : undefined;
       const reason: RunRecord['queueWaitReason'] = run.status !== 'queued' ? undefined
+        : blockedUntil && Date.parse(blockedUntil) > now
+          ? { kind: 'usage-reset', until: blockedUntil, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }
         : until !== undefined ? { kind: 'usage-reset', until: new Date(until).toISOString(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }
-        : holds.inFlight.has(key) && !resumeInFlight(run) ? { kind: 'account-resume' } : undefined;
+        : holds.inFlight.has(key) && !resumeInFlight(run) ? { kind: 'account-resume' }
+        : cap !== undefined && (occupancy?.get(key) ?? 0) >= cap ? { kind: 'account-cap' } : undefined;
       if (JSON.stringify(reason) !== JSON.stringify(run.queueWaitReason)) this.store.updateRun(run.id, { queueWaitReason: reason });
     }
   }

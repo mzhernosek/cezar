@@ -118,6 +118,14 @@ export interface SemaphoreParticipant {
    * and any caller that predates the hold — keeps working; absent simply holds nothing.
    */
   accountHolds?(): AccountHolds;
+  /**
+   * Runs this participant is holding a slot on, counted per account key
+   * (`runAccountKey`'s `<backend>:<accountId>`) — ROUTE-206's per-account concurrency
+   * enforcement. An account is a machine-level credential, so like `busy()` the count is
+   * aggregated workspace-wide before a cap is consulted. Optional so a stub participant
+   * counts nothing.
+   */
+  accountOccupancy?(): ReadonlyMap<string, number>;
   /** Runs a restart would interrupt (queued, waiting or running) — the self-update dialog's
    *  warning. Optional for stubs; absent counts none. */
   activeRuns?(): number;
@@ -278,6 +286,22 @@ export class WorkspaceSemaphore {
       for (const key of holds.inFlight) inFlight.add(key);
     }
     return { deadline, inFlight, deadlines };
+  }
+
+  /**
+   * Live slot-holders per account key across the WHOLE workspace — the sum of what each
+   * manager reports (ROUTE-206). Asked live rather than cached, for the same reason as
+   * `accountHolds()`: the answer changes on every start and settle, and a stale count either
+   * stalls a queue whose account freed up or lets two managers into the account's last slot.
+   */
+  accountOccupancy(): ReadonlyMap<string, number> {
+    const totals = new Map<string, number>();
+    for (const participant of this.participants) {
+      const occupancy = participant.accountOccupancy?.();
+      if (!occupancy) continue;
+      for (const [key, count] of occupancy) totals.set(key, (totals.get(key) ?? 0) + count);
+    }
+    return totals;
   }
 
   /**

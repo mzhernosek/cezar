@@ -68,11 +68,21 @@ export function isAutoStrategy(strategy: RoutingStrategy | undefined): strategy 
   return strategy !== undefined && (AUTO_STRATEGIES as readonly RoutingStrategy[]).includes(strategy);
 }
 
+/**
+ * Per-account concurrency caps (ROUTE-206), keyed the way `runAccountKey` keys an account:
+ * `<backend>` (every account of the backend) or `<backend>:<accountId>` (one account). The
+ * account-specific entry wins over the backend-wide one; an account with no entry is
+ * uncapped, which is the zero-config default — behavior is unchanged until a cap is set.
+ */
+export const routingConcurrencySchema = z.record(z.string().min(1), z.number().int().min(1).max(1000));
+export type RoutingConcurrencyCaps = z.infer<typeof routingConcurrencySchema>;
+
 /** The optional `routing` key of either config file. Every field defaulted; unknown keys preserved. */
 export const routingPolicyConfigSchema = z
   .object({
     enabled: z.boolean().optional(),
     strategy: routingStrategySchema.optional(),
+    concurrency: routingConcurrencySchema.optional(),
   })
   .passthrough();
 export type RoutingPolicyConfig = z.infer<typeof routingPolicyConfigSchema>;
@@ -257,4 +267,16 @@ export function resolveRoutingPolicyFor(
 ): RoutingResolution {
   const { task, workflow, ...load } = options;
   return resolveRoutingPolicy({ ...loadRoutingPolicyInput(load), ...(task ? { task } : {}), ...(workflow ? { workflow } : {}) });
+}
+
+/**
+ * The merged account concurrency caps the queue enforces (ROUTE-206): the project's
+ * `routing.concurrency` entries override the global file's per key, and an absent map on
+ * both layers is the zero-config default — no caps, no behavior change.
+ */
+export function loadRoutingConcurrency({ repoRoot, env = process.env }: LoadRoutingPolicyOptions = {}): RoutingConcurrencyCaps | undefined {
+  const global = readRoutingConfig(workspaceConfigPath(env))?.concurrency;
+  const project = repoRoot ? readRoutingConfig(join(repoRoot, '.ai', 'cezar', 'config.json'))?.concurrency : undefined;
+  if (!global && !project) return undefined;
+  return { ...global, ...project };
 }

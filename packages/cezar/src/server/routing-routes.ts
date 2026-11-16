@@ -21,15 +21,11 @@
 import { Hono } from 'hono';
 import { routingSimulateRequestSchema, routingSimulationSchema } from '@open-mercato/cezar-contract';
 
-import type { RunnerId } from '../core/agent-runner.ts';
 import type { BackendCheck } from '../core/backend-detect.ts';
 import { buildCapabilityRegistry } from '../routing/capability-registry.ts';
+import { readStoredQuotaObservations } from '../routing/live-facts.ts';
 import { loadRoutingPolicyInput } from '../routing/policy.ts';
-import { observeQuotaFromWindows, type QuotaObservation } from '../routing/quota-observations.ts';
 import { simulateRouting } from '../routing/simulator.ts';
-import { defaultAgentAccountStore, loadAgentAccounts } from '../workspace/agent-accounts.ts';
-import { selectProfile } from '../workspace/agent-profiles.ts';
-import { latestUsageWindowsFor } from '../workspace/usage-windows.ts';
 import type { ProjectContext } from './project-context.ts';
 import { jsonZodValidator } from './validators.ts';
 
@@ -41,35 +37,6 @@ export interface RoutingRoutesDeps {
    * checks, so a simulation reuses the warm snapshot instead of spawning every CLI again.
    */
   probes: () => Promise<readonly BackendCheck[]>;
-}
-
-/** The providers whose usage windows this machine records (`usage-windows.ts` binds these two). */
-const USAGE_PROVIDERS = ['claude', 'codex'] as const;
-
-/**
- * The quota readings this machine already knows, per backend.
- *
- * Read-only and side-effect free: the stored windows are read as they are, and an account with
- * no stored window contributes NOTHING (the router treats an absent observation as neutral —
- * never as "no quota").
- */
-async function readQuotaObservations(
-  repoRoot: string,
-  now: number,
-): Promise<Partial<Record<RunnerId, QuotaObservation>>> {
-  const out: Partial<Record<RunnerId, QuotaObservation>> = {};
-  const store = await loadAgentAccounts().catch(() => defaultAgentAccountStore());
-  for (const provider of USAGE_PROVIDERS) {
-    const profile = selectProfile(store, { provider, repoRoot });
-    const snapshot = latestUsageWindowsFor({
-      provider,
-      accountId: profile.id,
-      profilePath: profile.path,
-    });
-    if (!snapshot) continue;
-    out[provider] = observeQuotaFromWindows(snapshot, now);
-  }
-  return out;
 }
 
 /**
@@ -86,7 +53,7 @@ export function routingRoutes(deps: RoutingRoutesDeps) {
       // The same probe the health snapshot uses — the CLI availability facts, never invented.
       const checks = await deps.probes();
       const registry = buildCapabilityRegistry(checks);
-      const quota = await readQuotaObservations(repoRoot, now);
+      const quota = await readStoredQuotaObservations(repoRoot, now);
 
       const metadata = {
         ...(body.riskOverride ? { riskOverride: body.riskOverride } : {}),

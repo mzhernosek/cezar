@@ -1,6 +1,7 @@
 import {
   deferredBindingSchema,
   queueWaitReasonSchema,
+  runRoutingOutcomeSchema,
   taskMetadataSchema,
   taskPhaseSchema,
   trackerAccessSchema,
@@ -299,6 +300,9 @@ export const runRecordSchema = z.object({
   subject: runSubjectSchema.optional().catch(undefined),
   /** Versioned intelligent-task fields (TASK-101); absent on legacy and quick runs. */
   taskMetadata: taskMetadataSchema.optional().catch(undefined),
+  /** The live routing decision's outcome (ROUTE-206) — the queued run's account reservation
+   *  or its cooldown; a bad one drops the field, never the run. */
+  routingDecision: runRoutingOutcomeSchema.optional().catch(undefined),
   /** Domain lifecycle layered over, rather than widening, the stable core status. */
   phase: taskPhaseSchema.optional().catch(undefined),
   status: z.enum(['queued', 'running', 'waiting', 'review', 'done', 'failed', 'cancelled']),

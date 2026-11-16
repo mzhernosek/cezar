@@ -5,7 +5,7 @@ import { reasoningEffortSchema } from './agent.ts';
 import { webhookAttentionRequestSchema, webhookCompletionReasonSchema } from './webhooks.ts';
 import { worktreeLifecycleProjectionSchema } from './worktree-lifecycle.ts';
 import { runnerSchema } from './health.ts';
-import { routingStrategySchema } from './routing.ts';
+import { routingStrategySchema, runRoutingOutcomeSchema } from './routing.ts';
 import { runSubjectSchema } from './artifacts.ts';
 import { referenceStatusSchema } from './github.ts';
 // The chain shapes belong to the workflows family; the run record embeds one, so this file
@@ -344,6 +344,9 @@ export const runRecordSchema = z.object({
   subject: runSubjectSchema.optional(),
   /** Versioned intelligent-task fields (TASK-101). Absent on legacy and ordinary quick runs. */
   taskMetadata: taskMetadataSchema.optional(),
+  /** The live routing decision's outcome (ROUTE-206): the account this queued run is reserved
+   *  on, or the cooldown it waits out. Absent on unrouted (manual/disabled) runs. */
+  routingDecision: runRoutingOutcomeSchema.optional(),
   /** Domain lifecycle kept separate from the stable execution status. */
   phase: taskPhaseSchema.optional(),
   status: runStatusSchema,

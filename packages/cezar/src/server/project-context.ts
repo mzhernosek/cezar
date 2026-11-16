@@ -9,6 +9,7 @@ import { reclaimWorktrees } from '../runs/retention.ts';
 import { RunStore } from '../runs/store.ts';
 import { WorkspaceSemaphore } from '../workspace/semaphore.ts';
 import { RunManager } from '../workflows/run.ts';
+import type { BackendCheck } from '../core/backend-detect.ts';
 import { ensureLaunchKey } from './launch-key.ts';
 import { getRepoInfo } from './git.ts';
 
@@ -65,6 +66,10 @@ export interface ProjectContextDeps {
    *  When omitted, the map still shares one private instance across the
    *  managers it builds (workspace defaults, never refreshed). */
   semaphore?: WorkspaceSemaphore;
+  /** The CLI availability probe the managers' routing pass (ROUTE-206) uses.
+   *  Production passes the server's warm health-cache snapshot; omitted, each
+   *  manager probes the host itself (once per newly queued Auto task). */
+  routingProbes?: () => Promise<readonly BackendCheck[]>;
 }
 
 export type ProjectContextFailure = 'unknown-project' | 'missing-root';
@@ -251,7 +256,11 @@ export class ProjectContexts {
       ?? AutomationStore.open(dataDir);
     reconcileAutomationReceipts(automationStore, store);
     this.notifyStoreCreated(store);
-    const manager = new RunManager(store, project.root, { semaphore: this.semaphore, projectId: project.id });
+    const manager = new RunManager(store, project.root, {
+      semaphore: this.semaphore,
+      projectId: project.id,
+      ...(this.deps.routingProbes ? { routingProbes: this.deps.routingProbes } : {}),
+    });
     let context: ProjectContext | undefined;
     try {
       const launchKey = ensureLaunchKey(dataDir);
