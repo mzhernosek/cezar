@@ -59,6 +59,9 @@ export const DATA_GITIGNORE_ENTRIES = [
   'automation-mutation.lock',
   // Routing decision history (spec ROUTE-204): ids, versions, scores and reasons — run state, never repo content.
   'routing-decisions.ndjson',
+  // OPS-801 audit trail + side-effect recovery ledger (PR/merge/release intents).
+  'audit-journal.ndjson',
+  'side-effects.ndjson',
 ] as const;
 
 /** cezar's own data directory as a git pathspec exclusion. An in-place task's Changes and its

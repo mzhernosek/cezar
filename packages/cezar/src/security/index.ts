@@ -3,8 +3,9 @@
  * protected refs, untrusted-content fencing, policy isolation and journal
  * redaction.
  *
- * Re-exports the pure helpers GIT-301+ / REL-503 / OPS-801 will call. No HTTP
- * surface yet: acceptance pins live in the security/*.test.ts suite.
+ * Re-exports the pure helpers GIT-301+ / REL-503 call. OPS-801's audit journal
+ * and side-effect ledger live in `../ops` and call `redactJournalRecord` here.
+ * No HTTP surface yet: acceptance pins live in the security/*.test.ts suite.
  */
 
 export {
