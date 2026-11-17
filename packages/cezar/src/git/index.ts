@@ -1,8 +1,10 @@
 /**
- * GIT-301 / GIT-302 — feature branch naming, safe push, idempotent draft PR.
+ * GIT-301 / GIT-302 / GIT-303 — feature branch naming, safe push, idempotent
+ * draft PR, and independent AI review (structured findings + same-model policy).
  *
  * Builds on SEC-701 (`evaluatePush` / `evaluatePrBase`) and OPS-801
  * (side-effect ledger). Draft PRs target the configured integration base.
+ * AI review readiness is bound to an exact head SHA (FR-401).
  */
 
 export {
@@ -35,3 +37,29 @@ export {
   type EnsureDraftPrInput,
   type EnsureDraftPrResult,
 } from './draft-pr.ts';
+
+export {
+  FINDING_SEVERITIES,
+  FINDING_STATUSES,
+  normalizeReviewSha,
+  reviewShasMatch,
+  isValidRepoRelativePath,
+  normalizeFindingPath,
+  validateFindingPath,
+  validateAiReviewFinding,
+  validateAiReviewFindings,
+  evaluateReviewIndependence,
+  selectReviewerCandidate,
+  openBlockingFindings,
+  buildAiReviewRecord,
+  evaluateAiReviewReadiness,
+  invalidateAiReviewOnShaChange,
+  type FindingSeverity,
+  type FindingStatus,
+  type AiReviewFinding,
+  type ReviewAgentIdentity,
+  type ReviewIndependence,
+  type AiReviewRecord,
+  type AiReviewReadiness,
+  type ValidateFindingResult,
+} from './ai-review.ts';
