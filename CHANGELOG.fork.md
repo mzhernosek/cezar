@@ -11,6 +11,10 @@
 - Added Russian README (`README.ru.md`) and linked it from the English and Chinese README language switchers.
 - Extended CI with feature-branch checks, GitHub Actions workflow lint, dependency license inventory and vulnerability audit. Upstream npm snapshot publication is restricted to the upstream repository.
 
+### Security (M2)
+
+- **Permission model (SEC-701)** — role matrix (`owner` / `developer` / `agent`), protected-ref policy (`main` / `production` / `release/*` refused for agent push and auto-merge), safe argv/ref helpers, and controller-only deploy/merge credential isolation in `buildChildEnv` (even under `CEZ_*`, passthrough and `CEZ_AGENT_ENV_FULL`).
+
 ### Product scope (this fork)
 
 Extends upstream Cezar toward managed autonomous development. New capabilities stay **opt-in**; with them off, upstream behavior is unchanged. Rollout is tracked in [tasks/README.md](tasks/README.md).

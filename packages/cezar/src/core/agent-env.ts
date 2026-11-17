@@ -14,9 +14,13 @@
  * opt-in escape hatches (both read from the host env, both off by default):
  *   - `CEZ_ENV_PASSTHROUGH=A,B,C` forwards those extra named vars;
  *   - `CEZ_AGENT_ENV_FULL=1` restores full host inheritance except inherited tracker task capabilities.
+ *
+ * SEC-701: controller-only deploy/merge/release credentials are stripped even
+ * from `CEZ_*`, passthrough, `extraEnv` and full-inheritance mode.
  */
 
 import type { AgentBackend } from './agent-runner.ts';
+import { isPrivilegedCredentialName, stripPrivilegedCredentials } from '../security/credentials.ts';
 import { SECRET_NAME_RE } from './secret-redaction.ts';
 
 /**
@@ -379,14 +383,17 @@ export function buildChildEnv(opts: BuildChildEnvOptions): NodeJS.ProcessEnv {
   // Parsed with the same `isTruthy` the Bedrock/Vertex toggles use (#456
   // review) — an exact `=== '1'` made `CEZ_AGENT_ENV_FULL=true` silently do
   // nothing, which is a confusing way to fail open-vs-closed.
+  // SEC-701: even full inheritance never forwards controller-only deploy/merge
+  // credentials into an agent child (spec §16 / REL-503).
   if (isTruthy(readVar(source, 'CEZ_AGENT_ENV_FULL'))) {
     const full: NodeJS.ProcessEnv = {};
     for (const [name, value] of Object.entries(source)) {
       // Task authority is per-launch even when full host inheritance is requested.
       if (name.toUpperCase() === 'CEZ_TRACKER_CAPABILITY') continue;
+      if (isPrivilegedCredentialName(name)) continue;
       if (!overridden.has(name.toUpperCase())) full[name] = value;
     }
-    return { ...full, ...extra };
+    return stripPrivilegedCredentials({ ...full, ...extra });
   }
 
   const backendPrefixes = BACKEND_ALLOW_PREFIXES[opts.backend] ?? BACKEND_ALLOW_PREFIXES.claude ?? [];
@@ -424,8 +431,12 @@ export function buildChildEnv(opts: BuildChildEnvOptions): NodeJS.ProcessEnv {
     if (allow(name)) out[name] = value;
   }
   // Per-run env last — it is cezar's own, never a host secret, and must win.
-  for (const [name, value] of Object.entries(extra)) out[name] = value;
-  return out;
+  // SEC-701 still strips controller-only names so extraEnv cannot smuggle deploy credentials.
+  for (const [name, value] of Object.entries(extra)) {
+    if (isPrivilegedCredentialName(name)) continue;
+    out[name] = value;
+  }
+  return stripPrivilegedCredentials(out);
 
   /** `name` is matched normalized; the caller keeps the original spelling. */
   function allow(name: string): boolean {
@@ -433,6 +444,8 @@ export function buildChildEnv(opts: BuildChildEnvOptions): NodeJS.ProcessEnv {
     // A nested cockpit must not pass its parent's task authority into unrelated
     // agents. Only an explicit per-launch extraEnv grant may cross this boundary.
     if (key === 'CEZ_TRACKER_CAPABILITY') return false;
+    // SEC-701: deploy/merge/release controller credentials never ride the CEZ_* or passthrough gates.
+    if (isPrivilegedCredentialName(name)) return false;
     // cezar's own namespace (CEZ_DRY_RUN plumbing, mock hooks, run wiring).
     if (key.startsWith('CEZ_')) return true;
     // Backend auth + gh handoff + the cloud creds an active Bedrock/Vertex
