@@ -14,6 +14,17 @@ FORK-001
 
 Отчёт перечисляет исходные LICENSE, шрифты, assets и npm metadata; у каждого пробела указан артефакт и условие закрытия.
 
-## Результат
+## Статус: Выполнена
 
-Первичная ревизия записана в [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). До выпуска проверить состав npm/desktop/site артефактов, вложить применимые полные тексты и подтвердить происхождение отдельно распространяемых изображений. Метаданные khroma 2.1.0 отсутствуют в lockfile; полный файл внутри установленного пакета объявляет MIT.
+### Результат
+
+Compliance report в [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) сверен с фактической поставкой после FORK-008: оба MIT LICENSE совпадают с baseline и сохраняют `Copyright (c) 2026 Patryk Lewczuk`; шрифты OFL 1.1; brand/mascots; root lock 612/0 unknown; runtime CLI — MIT/BSD/ISC; docs-site `khroma@2.1.0` без SPDX; desktop 470 crates. Пробелы (OFL в `web/dist`, NOTICE в npm pack, khroma, desktop BOM, provenance assets) закрываются в FORK-007. Регрессия: `packages/cezar/src/release/third-party-notices.test.ts`.
+
+### Проверки
+
+| Проверка | Результат |
+| --- | --- |
+| `npm test -- packages/cezar/src/release/third-party-notices.test.ts` | 5/5 passed |
+| `cmp LICENSE` / `packages/cezar/LICENSE` vs baseline `05adf75a` | identical |
+| Root lock unknown SPDX | 0 |
+| Полный validation gate | не перезапускался (только новые тесты) |

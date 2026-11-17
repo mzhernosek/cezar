@@ -32,4 +32,4 @@
 
 ## Ручная приёмка
 
-Сверить [README](../README.md), [NOTICE](../NOTICE.md) и [UPSTREAM](../UPSTREAM.md). Проверить исходные LICENSE через git diff от baseline. После публикации ветки открыть CI run, проверить actionlint и скачать dependency-licenses. Проверить findings аудита в отчёте npm и закрыть FORK-008 до зелёного CI. Пройти инвентарь поставки из [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) перед релизом.
+Сверить [README](../README.md), [NOTICE](../NOTICE.md) и [UPSTREAM](../UPSTREAM.md). Проверить исходные LICENSE через git diff от baseline. После публикации ветки открыть CI run, проверить actionlint и скачать dependency-licenses. FORK-008 закрыта (high/critical сняты). FORK-002 закрыта: [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) перечисляет LICENSE/шрифты/assets/npm/desktop и пробелы с условиями закрытия; вложение notices в релизный артефакт — [FORK-007](FORK-007.md).

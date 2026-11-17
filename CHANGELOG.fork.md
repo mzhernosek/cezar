@@ -4,7 +4,8 @@
 
 ### Docs and baseline
 
-- Documented the fork's origin, upstream baseline, dependency and asset license inventory, and the phased implementation plan.
+- Documented the fork's origin, upstream baseline, and the phased implementation plan.
+- Completed the third-party license compliance report (`THIRD_PARTY_NOTICES.md`) against the post-audit lockfiles and delivery surfaces; open distribution gaps are listed with closing conditions for release.
 - Added README section «Based on Cezar» with upstream link, difference summary, fork authorship, and an explicit non-official disclaimer.
 - Documented the fork's product scope in README and this changelog (see below), aligned with the intelligent-fork spec.
 - Added Russian README (`README.ru.md`) and linked it from the English and Chinese README language switchers.
