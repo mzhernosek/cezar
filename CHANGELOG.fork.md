@@ -14,6 +14,7 @@
 ### Security (M2)
 
 - **Permission model (SEC-701)** — role matrix (`owner` / `developer` / `agent`), protected-ref policy (`main` / `production` / `release/*` refused for agent push and auto-merge), safe argv/ref helpers, and controller-only deploy/merge credential isolation in `buildChildEnv` (even under `CEZ_*`, passthrough and `CEZ_AGENT_ENV_FULL`).
+- **Untrusted data + journal redaction (SEC-702)** — fence helpers for GitHub Issue / PR / tracker / web / test-output prose, trusted-action evaluation that never lets untrusted text change the role matrix, and journal scrubbing (reusing `#427` secret patterns) before routing-decision NDJSON append; malicious Issue mock fixtures pin §18.4.9.
 
 ### Product scope (this fork)
 

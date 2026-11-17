@@ -1,8 +1,10 @@
 /**
- * SEC-701 — permission model, credential isolation, safe argv, protected refs.
+ * SEC-701 / SEC-702 — permission model, credential isolation, safe argv,
+ * protected refs, untrusted-content fencing, policy isolation and journal
+ * redaction.
  *
- * Re-exports the pure helpers GIT-301+ / REL-503 will call. No HTTP surface yet:
- * the acceptance pin is the role matrix + agent-environment tests.
+ * Re-exports the pure helpers GIT-301+ / REL-503 / OPS-801 will call. No HTTP
+ * surface yet: acceptance pins live in the security/*.test.ts suite.
  */
 
 export {
@@ -48,3 +50,30 @@ export {
   gitArgvWithRef,
   type ArgvDecision,
 } from './safe-command.ts';
+
+export {
+  UNTRUSTED_SOURCES,
+  untrustedFenceToken,
+  fenceUntrustedContent,
+  extractFencedUntrusted,
+  type UntrustedSource,
+  type FenceUntrustedOptions,
+  type FencedUntrusted,
+} from './untrusted-content.ts';
+
+export {
+  detectInjectionSignals,
+  evaluateTrustedAction,
+  denySecretLeakFromUntrusted,
+  type InjectionSignalKind,
+  type InjectionSignal,
+  type TrustedActionRequest,
+  type TrustedActionDecision,
+} from './policy-isolation.ts';
+
+export {
+  journalSecretValues,
+  redactJournalRecord,
+  redactJournalText,
+  type RedactJournalOptions,
+} from './journal-redaction.ts';

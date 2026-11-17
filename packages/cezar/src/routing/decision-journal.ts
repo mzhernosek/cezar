@@ -18,6 +18,7 @@
 
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { redactJournalRecord } from '../security/journal-redaction.ts';
 import { routingDecisionSchema, type RoutingDecision } from './router.ts';
 
 const DECISIONS_FILE = 'routing-decisions.ndjson';
@@ -29,13 +30,16 @@ export function routingDecisionsPath(dataDir: string): string {
 /**
  * Append one decision. A record the schema would not accept is dropped rather
  * than written — the reader must be able to trust every line it parses.
+ * SEC-702: scrub known secret shapes before the line hits disk (defense in
+ * depth — the schema already omits task text / credentials).
  */
 export function appendRoutingDecision(dataDir: string, decision: RoutingDecision): void {
   try {
     const parsed = routingDecisionSchema.safeParse(decision);
     if (!parsed.success) return;
+    const safe = redactJournalRecord(parsed.data);
     mkdirSync(dataDir, { recursive: true });
-    appendFileSync(routingDecisionsPath(dataDir), `${JSON.stringify(parsed.data)}\n`, 'utf8');
+    appendFileSync(routingDecisionsPath(dataDir), `${JSON.stringify(safe)}\n`, 'utf8');
   } catch {
     // Degrade to no record — routing itself must not depend on the journal.
   }
