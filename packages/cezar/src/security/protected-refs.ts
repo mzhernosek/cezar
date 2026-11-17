@@ -165,3 +165,26 @@ export function evaluateMergeTarget(ref: string, policy: ProtectedRefPolicy = {}
   }
   return { ok: true };
 }
+
+/**
+ * Gate a draft-PR base (FR-304 / GIT-302): only an allowlisted integration
+ * branch (`dev` / `develop` / configured), never `main` / production lines.
+ */
+export function evaluatePrBase(ref: string, policy: ProtectedRefPolicy = {}): RefDecision {
+  if (!isSafeGitRef(ref)) {
+    return { ok: false, reason: 'ref looks like a CLI option or is empty' };
+  }
+  if (isProtectedRef(ref, policy)) {
+    return {
+      ok: false,
+      reason: `PR base ${ref} is a protected ref; use an integration branch`,
+    };
+  }
+  if (!isAllowedIntegrationTarget(ref, policy)) {
+    return {
+      ok: false,
+      reason: `PR base must be an integration branch (${(policy.integrationBranches ?? DEFAULT_INTEGRATION_BRANCHES).join(', ')})`,
+    };
+  }
+  return { ok: true };
+}

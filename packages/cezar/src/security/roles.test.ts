@@ -19,11 +19,12 @@ describe('SEC-701 role permission matrix', () => {
     for (const action of matrix.agent) expect(canRole('owner', action)).toBe(true);
   });
 
-  it('keeps developer least-privilege: tasks and review, never production or policy', () => {
+  it('keeps developer least-privilege: tasks, draft PR and review, never production or policy', () => {
     expect(canRole('developer', 'create_task')).toBe(true);
     expect(canRole('developer', 'run_agent')).toBe(true);
     expect(canRole('developer', 'recommend_merge')).toBe(true);
     expect(canRole('developer', 'push_feature_branch')).toBe(true);
+    expect(canRole('developer', 'create_draft_pr')).toBe(true);
     expect(canRole('developer', 'approve_production')).toBe(false);
     expect(canRole('developer', 'access_deploy_credentials')).toBe(false);
     expect(canRole('developer', 'configure_policies')).toBe(false);
@@ -35,6 +36,7 @@ describe('SEC-701 role permission matrix', () => {
 
   it('limits the agent to feature-branch push only', () => {
     expect(canRole('agent', 'push_feature_branch')).toBe(true);
+    expect(canRole('agent', 'create_draft_pr')).toBe(false);
     for (const action of SECURITY_ACTIONS) {
       if (action === 'push_feature_branch') continue;
       expect(canRole('agent', action)).toBe(false);

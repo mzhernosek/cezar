@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   evaluateMergeTarget,
+  evaluatePrBase,
   evaluatePush,
   isAllowedFeaturePushTarget,
   isAllowedIntegrationTarget,
@@ -56,6 +57,16 @@ describe('SEC-701 protected ref policy', () => {
     expect(evaluateMergeTarget('production').ok).toBe(false);
     expect(evaluateMergeTarget('feature/x').ok).toBe(false);
     expect(evaluateMergeTarget('--output=/tmp/x').ok).toBe(false);
+  });
+
+  it('evaluatePrBase mirrors integration allowlist and refuses main by default', () => {
+    expect(evaluatePrBase('develop')).toEqual({ ok: true });
+    expect(evaluatePrBase('dev')).toEqual({ ok: true });
+    const main = evaluatePrBase('main');
+    expect(main.ok).toBe(false);
+    if (main.ok) throw new Error('expected refusal');
+    expect(main.reason).toMatch(/protected ref/i);
+    expect(evaluatePrBase('feature/x').ok).toBe(false);
   });
 
   it('normalizes refs and fails closed on option-like values', () => {

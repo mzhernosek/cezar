@@ -1,8 +1,8 @@
 /**
- * GIT-301 — feature branch naming / idempotency and safe push.
+ * GIT-301 / GIT-302 — feature branch naming, safe push, idempotent draft PR.
  *
- * Builds on SEC-701 (`evaluatePush`) and OPS-801 (side-effect ledger).
- * GIT-302+ open draft PRs against branches resolved and pushed here.
+ * Builds on SEC-701 (`evaluatePush` / `evaluatePrBase`) and OPS-801
+ * (side-effect ledger). Draft PRs target the configured integration base.
  */
 
 export {
@@ -23,3 +23,15 @@ export {
   type SafePushFeatureInput,
   type SafePushFeatureResult,
 } from './safe-push.ts';
+
+export {
+  draftPrOperationId,
+  resolveDraftPrBase,
+  classifyOpenHeadPr,
+  ensureDraftPr,
+  type OpenHeadPr,
+  type ClassifiedHeadPr,
+  type DraftPrForge,
+  type EnsureDraftPrInput,
+  type EnsureDraftPrResult,
+} from './draft-pr.ts';

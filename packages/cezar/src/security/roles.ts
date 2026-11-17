@@ -25,6 +25,7 @@ export const SECURITY_ACTIONS = [
   'approve_production',
   'access_deploy_credentials',
   'merge_integration',
+  'create_draft_pr',
   'create_task',
   'run_agent',
   'recommend_merge',
@@ -40,6 +41,7 @@ const ROLE_GRANTS: Readonly<Record<SecurityRole, ReadonlySet<SecurityAction>>> =
     'run_agent',
     'recommend_merge',
     'push_feature_branch',
+    'create_draft_pr',
   ]),
   agent: new Set<SecurityAction>(['push_feature_branch']),
 };

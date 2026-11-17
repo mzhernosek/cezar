@@ -29,6 +29,7 @@ export {
   isAllowedFeaturePushTarget,
   evaluatePush,
   evaluateMergeTarget,
+  evaluatePrBase,
   type ProtectedRefPolicy,
   type RefDecision,
 } from './protected-refs.ts';
