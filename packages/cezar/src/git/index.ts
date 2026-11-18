@@ -1,11 +1,14 @@
 /**
- * GIT-301 / GIT-302 / GIT-303 / GIT-304 — feature branch naming, safe push,
- * idempotent draft PR, independent AI review, and CI check aggregation.
+ * GIT-301 / GIT-302 / GIT-303 / GIT-304 / GIT-305 — feature branch naming,
+ * safe push, idempotent draft PR, independent AI review, CI check aggregation,
+ * and the bounded auto-fix / re-review loop.
  *
  * Builds on SEC-701 (`evaluatePush` / `evaluatePrBase`), OPS-801
  * (side-effect ledger) and CI-401 (provider read seam). Draft PRs target the
  * configured integration base. AI review and CI readiness bind to an exact
- * head SHA (FR-401 / FR-402).
+ * head SHA (FR-401 / FR-402). Auto-fix stays on the same feature branch,
+ * re-reviews the new tip, and escalates to `needs_human` at the attempt cap
+ * (FR-403).
  */
 
 export {
@@ -75,3 +78,21 @@ export {
   type CiAggregationResult,
   type AggregateCiChecksInput,
 } from './ci-checks.ts';
+
+export {
+  DEFAULT_AUTO_FIX_MAX_ATTEMPTS,
+  createAutoFixLoop,
+  serializeAutoFixLoopState,
+  parseAutoFixLoopState,
+  assertSameFeatureBranch,
+  attemptsRemaining,
+  evaluateAutoFixDecision,
+  beginAutoFixAttempt,
+  completeAutoFixPush,
+  applyReReviewResult,
+  type AutoFixTrigger,
+  type AutoFixLoopStatus,
+  type AutoFixAttempt,
+  type AutoFixLoopState,
+  type AutoFixDecision,
+} from './auto-fix-loop.ts';
