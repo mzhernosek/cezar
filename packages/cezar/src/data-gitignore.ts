@@ -62,6 +62,9 @@ export const DATA_GITIGNORE_ENTRIES = [
   // OPS-801 audit trail + side-effect recovery ledger (PR/merge/release intents).
   'audit-journal.ndjson',
   'side-effects.ndjson',
+  // REL-501 Release Candidate snapshots (SHA, refs, risk, migrations, PR diff).
+  'releases.json',
+  'releases.json.tmp',
 ] as const;
 
 /** cezar's own data directory as a git pathspec exclusion. An in-place task's Changes and its
