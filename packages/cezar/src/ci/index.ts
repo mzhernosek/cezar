@@ -2,8 +2,8 @@
  * CI-401 — CI provider adapter + GitHub Actions mock (FR-501).
  *
  * Read seam (`getBuildStatus` / `getCommitSha` / `evaluateCiChecksReadiness`)
- * is the contract GIT-304 aggregates against. Live GitHub transport and
- * staging wiring continue in M3 (CI-402 / REL-*).
+ * is the contract GIT-304 (`git/ci-checks.ts`) aggregates against. Live
+ * GitHub transport and staging wiring continue in M3 (CI-402 / REL-*).
  */
 
 export {
