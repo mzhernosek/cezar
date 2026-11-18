@@ -1,14 +1,15 @@
 /**
- * GIT-301 / GIT-302 / GIT-303 / GIT-304 / GIT-305 — feature branch naming,
- * safe push, idempotent draft PR, independent AI review, CI check aggregation,
- * and the bounded auto-fix / re-review loop.
+ * GIT-301 / GIT-302 / GIT-303 / GIT-304 / GIT-305 / GIT-306 — feature branch
+ * naming, safe push, idempotent draft PR, independent AI review, CI check
+ * aggregation, the bounded auto-fix / re-review loop, and opt-in auto-merge
+ * to the integration branch.
  *
- * Builds on SEC-701 (`evaluatePush` / `evaluatePrBase`), OPS-801
- * (side-effect ledger) and CI-401 (provider read seam). Draft PRs target the
- * configured integration base. AI review and CI readiness bind to an exact
- * head SHA (FR-401 / FR-402). Auto-fix stays on the same feature branch,
- * re-reviews the new tip, and escalates to `needs_human` at the attempt cap
- * (FR-403).
+ * Builds on SEC-701 (`evaluatePush` / `evaluatePrBase` / `evaluateMergeTarget`),
+ * OPS-801 (side-effect ledger) and CI-401 (provider read seam). Draft PRs
+ * target the configured integration base. AI review and CI readiness bind to
+ * an exact head SHA (FR-401 / FR-402). Auto-fix stays on the same feature
+ * branch, re-reviews the new tip, and escalates to `needs_human` at the
+ * attempt cap (FR-403). Auto-merge is default OFF and fail-closed (FR-404).
  */
 
 export {
@@ -96,3 +97,20 @@ export {
   type AutoFixLoopState,
   type AutoFixDecision,
 } from './auto-fix-loop.ts';
+
+export {
+  DEFAULT_AUTO_MERGE_ENABLED,
+  resolveAutoMergePolicy,
+  isAutoMergeEnabled,
+  mergeIntegrationOperationId,
+  evaluateAutoMergeGate,
+  attemptAutoMerge,
+  type AutoMergePolicy,
+  type AutoMergeRunStatus,
+  type AutoMergeApproval,
+  type AutoMergeBlockCode,
+  type AutoMergeGateResult,
+  type AutoMergeForge,
+  type AttemptAutoMergeInput,
+  type AttemptAutoMergeResult,
+} from './auto-merge.ts';
