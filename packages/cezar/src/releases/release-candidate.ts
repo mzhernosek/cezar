@@ -3,9 +3,10 @@
  *
  * An RC records refs, risk, migrations, the PR list / diff since the last
  * release, and the CI-402 staging evidence that opened it. Creating an RC
- * requires staging readiness for that exact SHA. Approval (REL-502) binds to
- * both the SHA and a fingerprint of the staging evidence — any evidence change
- * clears approval so production needs a fresh human confirmation.
+ * requires staging readiness for that exact SHA. Manual approval (REL-502)
+ * binds identity, SHA, environment and expiry to the staging evidence
+ * fingerprint — any evidence change clears approval so production needs a
+ * fresh human confirmation.
  */
 
 import { createHash, randomUUID } from 'node:crypto';
@@ -15,6 +16,7 @@ import {
   type StagingMigrationEvidence,
 } from '../ci/staging.ts';
 import { ciShasMatch, normalizeCiSha } from '../ci/read-checks.ts';
+import type { SecurityRole } from '../security/roles.ts';
 
 const SHA_RE = /^[0-9a-f]{7,64}$/i;
 
@@ -68,13 +70,21 @@ export interface ReleaseRiskReport {
 }
 
 /**
- * Approval stub for REL-502. Bound to `approvedSha` AND the staging evidence
- * fingerprint that was current when the human approved.
+ * Manual production approval (REL-502 / FR-503). Bound to identity, immutable
+ * SHA, target environment, absolute expiry, and the staging evidence fingerprint.
  */
 export interface ReleaseApproval {
   actorId: string;
+  /** SEC-701 role that granted the approval (must have had `approve_production`). */
+  role: SecurityRole;
+  /** RC id recorded at grant time. */
+  releaseId: string;
   approvedSha: string;
+  /** Always `production` for this surface. */
+  environment: 'production';
   at: string;
+  /** Absolute expiry — past this instant the approval is invalid. */
+  expiresAt: string;
   /** Fingerprint of staging evidence at approval time. */
   stagingEvidenceFingerprint: string;
 }
@@ -328,31 +338,6 @@ export function createReleaseCandidate(
 }
 
 /**
- * Attach a provisional approval (REL-502 will harden role / expiry). The
- * approval records the current staging fingerprint so a later evidence change
- * can invalidate it without touching the SHA.
- */
-export function attachReleaseApproval(
-  candidate: ReleaseCandidate,
-  input: { actorId: string; at?: string; now?: () => number },
-): ReleaseCandidate {
-  const actorId = input.actorId.trim();
-  if (!actorId) return candidate;
-  const at = input.at ?? isoNow(input.now);
-  return {
-    ...candidate,
-    status: 'approved',
-    approval: {
-      actorId,
-      approvedSha: candidate.commitSha,
-      at,
-      stagingEvidenceFingerprint: candidate.stagingEvidenceFingerprint,
-    },
-    updatedAt: at,
-  };
-}
-
-/**
  * Replace staging evidence on an existing RC. Identical fingerprint keeps any
  * approval; a real change clears approval and returns to `awaiting_approval`.
  */
@@ -388,50 +373,4 @@ export function updateReleaseCandidateStagingEvidence(
     status: 'awaiting_approval',
     updatedAt: at,
   };
-}
-
-export type ReleaseApprovalValidity =
-  | { valid: true; approval: ReleaseApproval }
-  | {
-      valid: false;
-      reason: string;
-      code: 'missing' | 'sha_mismatch' | 'staging_evidence_changed';
-    };
-
-/**
- * True only when an approval still matches the RC's SHA and staging fingerprint.
- * Staging evidence drift always requires a new approval.
- */
-export function evaluateReleaseApprovalValidity(
-  candidate: ReleaseCandidate,
-): ReleaseApprovalValidity {
-  const approval = candidate.approval;
-  if (!approval) {
-    return { valid: false, reason: 'no approval recorded', code: 'missing' };
-  }
-  if (!ciShasMatch(approval.approvedSha, candidate.commitSha)) {
-    return {
-      valid: false,
-      reason: `approval SHA ${normalizeCiSha(approval.approvedSha).slice(0, 12)}… does not match RC`,
-      code: 'sha_mismatch',
-    };
-  }
-  const current = candidate.stagingEvidenceFingerprint;
-  if (approval.stagingEvidenceFingerprint !== current) {
-    return {
-      valid: false,
-      reason: 'staging evidence changed since approval — new approval required',
-      code: 'staging_evidence_changed',
-    };
-  }
-  // Defense in depth: recompute from embedded evidence.
-  const live = fingerprintStagingEvidence(candidate.stagingEvidence);
-  if (approval.stagingEvidenceFingerprint !== live) {
-    return {
-      valid: false,
-      reason: 'staging evidence changed since approval — new approval required',
-      code: 'staging_evidence_changed',
-    };
-  }
-  return { valid: true, approval };
 }

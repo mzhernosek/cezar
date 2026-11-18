@@ -3,13 +3,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildStagingEvidence, type StagingEvidence } from '../ci/staging.ts';
+import type { CiCheck } from '../ci/types.ts';
 import {
-  attachReleaseApproval,
   createReleaseCandidate,
-  evaluateReleaseApprovalValidity,
   fingerprintStagingEvidence,
   updateReleaseCandidateStagingEvidence,
+  type ReleaseCandidate,
 } from './release-candidate.ts';
+import {
+  attachReleaseApproval,
+  evaluateReleaseApprovalValidity,
+} from './release-approval.ts';
 import {
   getReleaseCandidate,
   loadReleaseCandidates,
@@ -60,6 +64,10 @@ function readyEvidence(sha: string, overrides: Partial<StagingEvidence> = {}): S
   });
 }
 
+function greenChecks(sha: string): CiCheck[] {
+  return [{ name: 'ci', state: 'success', commitSha: sha }];
+}
+
 function openRc(sha = SHA_A, evidence = readyEvidence(sha)) {
   return createReleaseCandidate({
     projectId: 'demo',
@@ -89,6 +97,15 @@ function openRc(sha = SHA_A, evidence = readyEvidence(sha)) {
     requiredChecks: ['ci'],
     rollbackPlan: 'redeploy previousReleaseSha',
     id: 'rc-demo-1',
+    now: () => clock,
+  });
+}
+
+function approve(candidate: ReleaseCandidate): ReleaseCandidate {
+  return attachReleaseApproval(candidate, {
+    actorId: 'owner@example.test',
+    role: 'owner',
+    checks: greenChecks(candidate.commitSha),
     now: () => clock,
   });
 }
@@ -167,12 +184,9 @@ describe('staging evidence change requires new approval', () => {
     const created = openRc();
     if (!created.ok) throw new Error(created.reason);
     clock += 1_000;
-    const approved = attachReleaseApproval(created.candidate, {
-      actorId: 'owner@example.test',
-      now: () => clock,
-    });
+    const approved = approve(created.candidate);
     expect(approved.status).toBe('approved');
-    expect(evaluateReleaseApprovalValidity(approved).valid).toBe(true);
+    expect(evaluateReleaseApprovalValidity(approved, { now: () => clock }).valid).toBe(true);
 
     clock += 1_000;
     const same = updateReleaseCandidateStagingEvidence(
@@ -182,17 +196,14 @@ describe('staging evidence change requires new approval', () => {
     );
     expect(same.approval).toEqual(approved.approval);
     expect(same.status).toBe('approved');
-    expect(evaluateReleaseApprovalValidity(same).valid).toBe(true);
+    expect(evaluateReleaseApprovalValidity(same, { now: () => clock }).valid).toBe(true);
   });
 
   it('clears approval when staging evidence changes', () => {
     const created = openRc();
     if (!created.ok) throw new Error(created.reason);
-    const approved = attachReleaseApproval(created.candidate, {
-      actorId: 'owner@example.test',
-      now: () => clock,
-    });
-    expect(evaluateReleaseApprovalValidity(approved).valid).toBe(true);
+    const approved = approve(created.candidate);
+    expect(evaluateReleaseApprovalValidity(approved, { now: () => clock }).valid).toBe(true);
 
     const drifted = readyEvidence(SHA_A, {
       environmentUrl: 'https://staging.example.test/v2',
@@ -213,11 +224,14 @@ describe('staging evidence change requires new approval', () => {
       approved.stagingEvidenceFingerprint,
     );
 
-    const validity = evaluateReleaseApprovalValidity({
-      ...updated,
-      // Even if a stale approval object were reattached, fingerprint mismatch fails.
-      approval: approved.approval,
-    });
+    const validity = evaluateReleaseApprovalValidity(
+      {
+        ...updated,
+        // Even if a stale approval object were reattached, fingerprint mismatch fails.
+        approval: approved.approval,
+      },
+      { now: () => clock },
+    );
     expect(validity.valid).toBe(false);
     if (validity.valid) throw new Error('expected invalid');
     expect(validity.code).toBe('staging_evidence_changed');
@@ -227,10 +241,7 @@ describe('staging evidence change requires new approval', () => {
     const dir = tmpData();
     const created = openRc();
     if (!created.ok) throw new Error(created.reason);
-    const approved = attachReleaseApproval(created.candidate, {
-      actorId: 'owner@example.test',
-      now: () => clock,
-    });
+    const approved = approve(created.candidate);
     saveReleaseCandidate(dir, approved);
 
     const drifted = readyEvidence(SHA_A, {
@@ -244,6 +255,6 @@ describe('staging evidence change requires new approval', () => {
     const reloaded = getReleaseCandidate(dir, 'rc-demo-1');
     expect(reloaded?.approval).toBeUndefined();
     expect(reloaded?.status).toBe('awaiting_approval');
-    expect(evaluateReleaseApprovalValidity(reloaded!).valid).toBe(false);
+    expect(evaluateReleaseApprovalValidity(reloaded!, { now: () => clock }).valid).toBe(false);
   });
 });

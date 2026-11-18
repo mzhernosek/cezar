@@ -110,8 +110,12 @@ const releaseCandidateSchema = z
     approval: z
       .object({
         actorId: z.string().min(1).max(128),
+        role: z.enum(['owner', 'developer', 'agent']),
+        releaseId: z.string().min(1).max(128),
         approvedSha: z.string().min(7).max(64),
+        environment: z.literal('production'),
         at: z.string().min(1).max(64),
+        expiresAt: z.string().min(1).max(64),
         stagingEvidenceFingerprint: z.string().min(16).max(128),
       })
       .passthrough()

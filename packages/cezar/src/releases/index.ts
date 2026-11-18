@@ -1,9 +1,8 @@
 /**
- * REL-501 — Release Candidate records (FR-503 half: immutable SHA snapshot).
- *
- * Creation is gated by CI-402 staging readiness. Approval identity / expiry
- * land in REL-502; this package already clears approval when staging evidence
- * changes so a drifted environment cannot keep a stale production go-ahead.
+ * REL-501 / REL-502 — Release Candidate records and manual production approval
+ * (FR-503). Creation is gated by CI-402 staging readiness. Approval binds
+ * identity, SHA, environment and expiry; staging evidence drift or revoked
+ * checks clear the go-ahead.
  */
 
 export {
@@ -12,9 +11,7 @@ export {
   fingerprintStagingEvidence,
   buildReleaseRiskReport,
   createReleaseCandidate,
-  attachReleaseApproval,
   updateReleaseCandidateStagingEvidence,
-  evaluateReleaseApprovalValidity,
   type ReleaseCandidateStatus,
   type ReleaseRiskLevel,
   type ReleaseRefs,
@@ -25,8 +22,21 @@ export {
   type ReleaseCandidate,
   type CreateReleaseCandidateResult,
   type CreateReleaseCandidateInput,
-  type ReleaseApprovalValidity,
 } from './release-candidate.ts';
+
+export {
+  DEFAULT_RELEASE_APPROVAL_TTL_MS,
+  releaseApproveOperationId,
+  evaluateApprovalChecks,
+  evaluateReleaseApprovalValidity,
+  approveReleaseCandidate,
+  attachReleaseApproval,
+  type ReleaseApproveBlockCode,
+  type ReleaseApprovalInvalidCode,
+  type ApproveReleaseResult,
+  type ReleaseApprovalValidity,
+  type ApproveReleaseCandidateInput,
+} from './release-approval.ts';
 
 export {
   releaseCandidatesPath,
