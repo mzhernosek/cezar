@@ -34,6 +34,7 @@ export const SIDE_EFFECT_KINDS = [
   'update_pr',
   'merge_integration',
   'ci_dispatch',
+  'staging_deploy',
   'release_approve',
   'release_deploy',
   'release_rollback',
