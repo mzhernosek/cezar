@@ -86,4 +86,4 @@ or track a branch with `npx cezar-run@develop server-deploy --platform <id>`.
 
 ---
 
-Guides: **[Ubuntu / Debian VPS](./ubuntu-vps.md)** · **[macOS + ngrok](./macosx-ngrok.md)**
+Guides: **[Ubuntu / Debian VPS](./ubuntu-vps.md)** · **[VPS hardening / backup / upgrade](./vps-hardening.md)** · **[macOS + ngrok](./macosx-ngrok.md)**

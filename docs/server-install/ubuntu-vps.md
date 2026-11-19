@@ -145,6 +145,15 @@ only removes the service — it never touches the proxy it doesn't own).
 
 ---
 
+## Hardening, backup, and vulnerability response
+
+After the first successful install, walk through
+**[VPS hardening, backup, upgrade, and vulnerability response](./vps-hardening.md)**
+(OPS-804). It covers the post-install checklist (firewall, SSH, `CEZ_HOME`
+modes), how to snapshot / restore `CEZ_HOME` + `.ai/cezar`, the
+`server-deploy` upgrade path, and what to do when a CVE or `npm audit` finding
+lands. Ubuntu **22.04** and **24.04** are the supported clean-test targets.
+
 ## Updating / redeploying a new version
 
 Once a new cezar is available (a fresh local build, or a newly published
@@ -269,4 +278,4 @@ break other vhosts).
 | `cezar.service did not actually restart — PID … is still serving` | The restart command returned but the process never changed, so the cockpit is still on the old code. `systemctl --user status cezar` / `journalctl --user -u cezar -n 50` shows why; restart it by hand to see the real error. |
 | Cockpit stuck on an old version after `server-deploy` | npx-based unit whose cache wasn't refreshed (fixed in #696 — `server-deploy` now clears it). Manual: `rm -rf ~/.npm/_npx` as the service user, then `sudo systemctl restart cezar-<instance>`. |
 
-← Back to [Remote access overview](./README.md)
+← Back to [Remote access overview](./README.md) · [VPS hardening guide](./vps-hardening.md)

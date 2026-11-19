@@ -50,3 +50,12 @@ files under `.ai/cezar/` and `~/.cezar/`. Reports we are especially interested i
 Out of scope: actions a coding agent takes with the permissions you granted it,
 vulnerabilities in the agent CLIs themselves (Claude Code, Codex, OpenCode) or
 in `gh` — please report those to their respective maintainers.
+
+## Operator response on a VPS
+
+When you are running a hosted cockpit and a CVE or `npm audit` finding lands,
+follow the playbook in
+[docs/server-install/vps-hardening.md](docs/server-install/vps-hardening.md)
+(contain → patch → `server-deploy` → verify). That guide also covers Ubuntu
+22.04/24.04 hardening and backup/restore. This policy page remains the
+disclosure channel; the hardening guide is the day-two ops checklist.

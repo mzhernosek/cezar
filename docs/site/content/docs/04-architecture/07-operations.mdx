@@ -1,43 +1,55 @@
 ---
 title: "Server operation, security, and recovery"
-description: "Where agents execute commands, how to expose the cockpit through a proxy, and how to back up data. Installation and troubleshooting procedures."
+description: "Where agents execute commands, how to expose the cockpit through a proxy, and how to back up, upgrade, and harden a VPS install."
 sources:
   - label: "Remote deployment options"
     path: docs/reference.md
-    line: 676
-    commit: 0355f9c9e46373c342dcb8a4d466df48e3f90d3e
-  - label: "Service and reverse proxy troubleshooting"
+    line: 823
+    commit: e888549df3f82d0b6fd3adf51ad26a41b52198d2
+  - label: "Ubuntu VPS install"
     path: docs/server-install/ubuntu-vps.md
-    line: 259
-    commit: 0355f9c9e46373c342dcb8a4d466df48e3f90d3e
+    line: 1
+    commit: e888549df3f82d0b6fd3adf51ad26a41b52198d2
+  - label: "VPS hardening guide"
+    path: docs/server-install/vps-hardening.md
+    line: 1
+    commit: e888549df3f82d0b6fd3adf51ad26a41b52198d2
+  - label: "VPS lifecycle helpers"
+    path: packages/cezar/src/ops/vps-lifecycle.ts
+    line: 1
+    commit: e888549df3f82d0b6fd3adf51ad26a41b52198d2
   - label: "Terminal in hosted mode"
     path: .env.example
     line: 147
-    commit: 0355f9c9e46373c342dcb8a4d466df48e3f90d3e
+    commit: e888549df3f82d0b6fd3adf51ad26a41b52198d2
   - label: "Agent process environment"
     path: packages/cezar/src/core/agent-env.ts
     line: 1
-    commit: 0355f9c9e46373c342dcb8a4d466df48e3f90d3e
+    commit: e888549df3f82d0b6fd3adf51ad26a41b52198d2
   - label: "Encryption and key location"
     path: packages/cezar/src/workspace/secrets.ts
     line: 20
-    commit: 0355f9c9e46373c342dcb8a4d466df48e3f90d3e
+    commit: e888549df3f82d0b6fd3adf51ad26a41b52198d2
   - label: "NDJSON event files"
     path: packages/cezar/src/runs/store.ts
     line: 1830
-    commit: 0355f9c9e46373c342dcb8a4d466df48e3f90d3e
+    commit: e888549df3f82d0b6fd3adf51ad26a41b52198d2
   - label: "Configuration recovery from backup"
     path: packages/cezar/src/workspace/config.ts
     line: 329
-    commit: 0355f9c9e46373c342dcb8a4d466df48e3f90d3e
+    commit: e888549df3f82d0b6fd3adf51ad26a41b52198d2
   - label: "Temporary directory troubleshooting"
     path: docs/reference.md
     line: 520
-    commit: 0355f9c9e46373c342dcb8a4d466df48e3f90d3e
+    commit: e888549df3f82d0b6fd3adf51ad26a41b52198d2
   - label: "Telemetry consent"
     path: packages/cezar/src/telemetry.ts
     line: 66
-    commit: 0355f9c9e46373c342dcb8a4d466df48e3f90d3e
+    commit: e888549df3f82d0b6fd3adf51ad26a41b52198d2
+  - label: "Vulnerability reporting"
+    path: SECURITY.md
+    line: 1
+    commit: e888549df3f82d0b6fd3adf51ad26a41b52198d2
 ---
 ## Which machine runs the agent
 
@@ -47,7 +59,7 @@ Cezar listens on 127.0.0.1 by default. Remote access needs a front end with TLS 
 
 ## Installing on a server
 
-The installer supports ubuntu-vps and macosx-ngrok. A standard Ubuntu installation sets up nginx, HTTPS through Let's Encrypt, htpasswd sign-in, and a systemd service. The macOS variant uses ngrok and launchd.
+The installer supports ubuntu-vps and macosx-ngrok. A standard Ubuntu installation sets up nginx, HTTPS through Let's Encrypt, htpasswd sign-in, and a systemd service. The macOS variant uses ngrok and launchd. Supported clean-test Ubuntu LTS releases are 22.04 and 24.04.
 
 Run the following command on the target server. It starts the wizard and changes that machine's configuration. The --domain parameter creates a separate instance with its own port and service; it does not configure a local documentation session.
 
@@ -58,6 +70,10 @@ npx cezar-run server-install \
 ```
 
 > **Good to know**: If the host already has a reverse proxy, choose --external-proxy. The existing proxy then handles TLS and sign-in. Use --bind-host only when the proxy cannot reach the loopback address, such as from a container. This parameter does not provide access control.
+
+## Hardening a VPS
+
+After install, keep Cezar on loopback, leave TLS and login on the proxy, open only SSH and 80/443 on the host firewall, prefer SSH keys, enable unattended security updates, and keep `CEZ_HOME` / secrets owner-only. Agents must not receive production deploy credentials. The full checklist lives in the [VPS hardening guide](https://github.com/open-mercato/cezar/blob/main/docs/server-install/vps-hardening.md).
 
 ## Agent environment and secrets
 
@@ -73,11 +89,25 @@ The procedure below follows Cezar's file layout. It is an operational recommenda
 
 1. Copy the repository with .git, branches, and any needed worktrees. A branch does not include uncommitted worktree changes.
 2. Include all of &lt;repo>/`.ai/cezar/`: `runs.json`, runs/\*.ndjson, attachments, configuration, workflows, and automation state.
-3. Copy `CEZ_HOME`, which defaults to `~/.cezar`, with the project registry, agent accounts, and tracker connections. Restrict access to this backup.
+3. Copy `CEZ_HOME`, which defaults to `~/.cezar`, with the project registry, agent accounts, tracker connections, server state, and secrets. Restrict access to this backup.
 4. Check that you can recover the Secrets key from the keychain. Encrypted files alone are not enough to restore secrets on another host.
 5. Test restoration in a separate directory with a separate `CEZ_HOME`. Before resuming automations, check project paths, backend sign-in, and access to saved tasks.
 
 > **Good to know**: `config.json`.bak restores the registry after the global `config.json` is damaged or lost. It is not a full backup of tasks, repositories, or credentials.
+
+## Upgrading a VPS install
+
+Take a backup, fetch the new build, then reload with the same platform strategy:
+
+```bash
+npx cezar-run server-deploy --platform ubuntu-vps
+```
+
+The command restarts the service and re-checks authenticated access. When only the unit file changed, use `server-install --reconfigure autostart` instead of deploy alone.
+
+## Vulnerability response
+
+Triage the advisory, contain the public surface if needed, run `npm audit --audit-level=high`, upgrade the host with `server-deploy`, verify health and login, then report novel issues through [SECURITY.md](https://github.com/open-mercato/cezar/blob/main/SECURITY.md). Do not open a public issue with a working exploit.
 
 ## Where to start troubleshooting
 

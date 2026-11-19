@@ -1,8 +1,9 @@
 /**
  * OPS-801 — audit journal, structured diagnostics and side-effect recovery.
+ * OPS-804 — VPS hardening / backup / restore / upgrade / vulnerability response.
  *
- * Pure helpers GIT-301+ / REL-503 call around mutating operations. No HTTP
- * surface yet: M3 wires release ops; M4 finishes the operational check.
+ * Pure helpers GIT-301+ / REL-503 and the VPS ops guide share. No HTTP surface
+ * for lifecycle helpers: clean-env tests reproduce Ubuntu 22.04/24.04 offline.
  */
 
 export {
@@ -52,3 +53,28 @@ export {
   type ExportAuditOptions,
   type ExportAuditResult,
 } from './export.ts';
+
+export {
+  SUPPORTED_UBUNTU_VERSIONS,
+  UBUNTU_CODENAMES,
+  VPS_NODE_FLOOR_MAJOR,
+  HARDENING_CHECKS,
+  VULN_RESPONSE_STEPS,
+  UPGRADE_STEPS,
+  CEZ_HOME_BACKUP_NAMES,
+  UBUNTU_VPS_APT_PACKAGES,
+  parseUbuntuOsRelease,
+  ubuntuOsReleaseFixture,
+  ubuntuInstallRecipe,
+  createVpsBackup,
+  restoreVpsBackup,
+  verifyRestoredLayout,
+  runCleanEnvLifecycle,
+  type SupportedUbuntuVersion,
+  type HardeningCheck,
+  type VulnResponseStep,
+  type UpgradeStep,
+  type InstallRecipe,
+  type VpsBackupManifest,
+  type CleanEnvLifecycleResult,
+} from './vps-lifecycle.ts';

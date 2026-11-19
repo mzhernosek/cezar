@@ -861,6 +861,9 @@ none of its own. [Details →](server-install/ubuntu-vps.md#the-box-already-has-
 | Ubuntu + existing proxy | `ubuntu-vps --external-proxy` | your Dokploy/Traefik/Caddy front; cezar ships the service only | [Step-by-step →](server-install/ubuntu-vps.md#the-box-already-has-a-reverse-proxy-dokploy-coolify-caddy) |
 | macOS + ngrok | `macosx-ngrok` | ngrok tunnel + `--basic-auth`, launchd | [Step-by-step →](server-install/macosx-ngrok.md) |
 
+Day-two ops (hardening, backup/restore, upgrade, vulnerability response) for
+Ubuntu 22.04/24.04: **[VPS hardening guide](server-install/vps-hardening.md)**.
+
 See the **[Remote access overview](server-install/README.md)** for how it
 works and how to redeploy new versions.
 

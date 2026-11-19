@@ -27,6 +27,6 @@
 - [REL-501](REL-501.md) ✓ выполнена, [REL-502](REL-502.md) ✓ выполнена, [REL-503](REL-503.md) ✓ выполнена, [REL-504](REL-504.md) ✓ выполнена, [REL-505](REL-505.md) ✓ выполнена
 - [UX-601](UX-601.md) ✓ выполнена, [UX-602](UX-602.md) ✓ выполнена
 - [SEC-701](SEC-701.md) ✓ выполнена, [SEC-702](SEC-702.md) ✓ выполнена
-- [OPS-801](OPS-801.md) ✓ выполнена (M2 foundation; M3/M4 — release/ops check), [OPS-802](OPS-802.md) ✓ выполнена (M1; скриншоты — M4), [OPS-803](OPS-803.md), [OPS-804](OPS-804.md), [OPS-805](OPS-805.md)
+- [OPS-801](OPS-801.md) ✓ выполнена (M2 foundation; M3/M4 — release/ops check), [OPS-802](OPS-802.md) ✓ выполнена (M1; скриншоты — M4), [OPS-803](OPS-803.md), [OPS-804](OPS-804.md) ✓ выполнена, [OPS-805](OPS-805.md)
 
 [FORK-008](FORK-008.md) закрыта: high/critical сняты, moderate `@hono/node-server` отложена с мотивацией. Ход M0 фиксируется в [журнале этапа](m0-results.md).
