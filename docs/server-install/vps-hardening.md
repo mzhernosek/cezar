@@ -129,7 +129,8 @@ If the **unit file** itself changed (installer upgrade), use
 5. **Verify** — loopback `/api/v1/health`, anonymous HTTPS → `401`,
    authenticated session works; optional `CEZ_DRY_RUN=1` task.
 6. **Disclose** — novel product issues go to
-   [SECURITY.md](../../SECURITY.md) (`security@openmercato.com`). Do not file a
+   [SECURITY.md](../../SECURITY.md) (private GitHub advisory on this fork, or
+   upstream `security@openmercato.com` when the finding is shared). Do not file a
    public issue with a working exploit.
 
 Dependency findings that stay below `--audit-level=high` follow the same

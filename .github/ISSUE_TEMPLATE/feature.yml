@@ -1,0 +1,44 @@
+name: Feature request
+description: Propose a change for this fork (not upstream branding).
+title: "[feature] "
+labels: ["feature"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is an independent fork. Requests that belong in upstream Cezar should go to
+        [open-mercato/cezar](https://github.com/open-mercato/cezar/issues).
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is hard or missing today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What should change, and which existing seam it should extend.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Routing / Auto
+        - Tasks / backlog
+        - Git / PR / review
+        - Release / staging
+        - Docs / community
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance ideas
+      description: How we would know it is done (optional).
+    validations:
+      required: false

@@ -6,7 +6,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build",
+    "build": "vite build && node scripts/copy-font-licenses.mjs",
     "dev": "vite",
     "icons": "node scripts/pwa-icons.mjs",
     "test": "vitest run",

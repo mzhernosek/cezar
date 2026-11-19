@@ -46,15 +46,18 @@ describe('third-party notices (FORK-002)', () => {
     expect(report).toMatch(/## 2\. Fonts/);
     expect(report).toMatch(/## 3\. Images and brand assets/);
     expect(report).toMatch(/## 4\. npm metadata/);
-    expect(report).toMatch(/## 7\. Open gaps/);
+    expect(report).toMatch(/## 7\. Distribution gaps/);
     expect(report).toContain('SIL Open Font License');
     expect(report).toContain('package-lock.json');
     expect(report).toContain('khroma@2.1.0');
     expect(report).toContain('Closing condition');
-    // Each gap row must point at a concrete artifact and a FORK-007 (or stronger) close.
+    expect(report).toContain('Copyright (c) 2019-present Fabio Spampinato');
+    // Gap rows name a concrete artifact; FORK-007 closes the redistribution ones.
     const gapRows = [...report.matchAll(/^\| [^|]+ \| `[^`]+`[^|]* \| [^|]+ \|$/gm)];
     expect(gapRows.length).toBeGreaterThanOrEqual(4);
-    expect(report).toMatch(/FORK-007/);
+    expect(report).toMatch(/Closed \(FORK-007\)/);
+    expect(report).toContain('web/dist/licenses/fonts');
+    expect(report).toContain('packages/desktop/THIRD_PARTY_LICENSES.md');
   });
 
   it('ships full OFL texts beside every self-hosted cockpit and docs font face', () => {

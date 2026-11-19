@@ -5,7 +5,9 @@
 ### Docs and baseline
 
 - Documented the fork's origin, upstream baseline, and the phased implementation plan.
-- Completed the third-party license compliance report (`THIRD_PARTY_NOTICES.md`) against the post-audit lockfiles and delivery surfaces; open distribution gaps are listed with closing conditions for release.
+- Community and release docs (FORK-007): `CONTRIBUTING.md`, Contributor Covenant `CODE_OF_CONDUCT.md`, fork-aware `SECURITY.md` disclosure, GitHub issue templates, `docs/fork-release.md`, and release-note helpers that require upstream SHA + changelog + notices on every tag.
+- Closed third-party distribution gaps: npm pack ships `NOTICE.md` / `THIRD_PARTY_NOTICES.md` / `CHANGELOG.fork.md` and cockpit OFL texts under `web/dist/licenses/fonts/`; desktop crate BOM at `packages/desktop/THIRD_PARTY_LICENSES.md`; khroma MIT text recorded for the docs site.
+- Completed the third-party license compliance report (`THIRD_PARTY_NOTICES.md`) against the post-audit lockfiles and delivery surfaces; redistribution gaps closed in FORK-007.
 - Added README section «Based on Cezar» with upstream link, difference summary, fork authorship, and an explicit non-official disclaimer.
 - Documented the fork's product scope in README and this changelog (see below), aligned with the intelligent-fork spec.
 - Added Russian README (`README.ru.md`) and linked it from the English and Chinese README language switchers.

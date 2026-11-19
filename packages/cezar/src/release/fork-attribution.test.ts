@@ -25,6 +25,7 @@ describe('fork attribution (FORK-003)', () => {
     expect(readme).toContain('CHANGELOG.fork.md');
     expect(readme).toContain('NOTICE.md');
     expect(readme).toMatch(/Contributing|#contributing/);
+    expect(readme).toContain('CONTRIBUTING.md');
 
     const notice = text('NOTICE.md');
     expect(notice).toContain('Patryk Lewczuk');

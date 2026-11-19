@@ -235,7 +235,12 @@ The [reference](docs/reference.md) covers everything else:
 
 ## Contributing
 
-- Found a bug or missing something in this fork? [Open a fork issue](https://github.com/mzhernosek/cezar/issues).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, PR expectations, and license terms for
+contributions (including AI-generated snippets). Community standards are in
+[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Security disclosures go through
+[SECURITY.md](SECURITY.md) — never public issues.
+
+- Found a bug or missing something in this fork? [Open a fork issue](https://github.com/mzhernosek/cezar/issues) (use the templates).
 - Want to contribute? PRs are welcome. See [local development](docs/reference.md#local-development) to get started:
 
 ```bash
@@ -243,6 +248,9 @@ git clone --branch feature/ai-routing https://github.com/mzhernosek/cezar.git &&
 npm ci
 npm run dev
 ```
+
+Tagged fork releases must include the upstream SHA, changelog and notices —
+[docs/fork-release.md](docs/fork-release.md).
 
 ## Based on Cezar
 

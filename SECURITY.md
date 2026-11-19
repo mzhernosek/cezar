@@ -7,20 +7,37 @@ Please upgrade to the newest release before reporting an issue.
 
 | Version  | Supported          |
 | -------- | ------------------ |
-| 0.15.x   | :white_check_mark: |
-| < 0.15   | :x:                |
+| 0.20.x   | :white_check_mark: |
+| < 0.20   | :x:                |
+
+This fork tracks upstream lines; a tagged fork release documents the upstream SHA
+it is based on (see [docs/fork-release.md](docs/fork-release.md)).
 
 ## Reporting a Vulnerability
 
 **Please do not report security vulnerabilities through public GitHub issues,
 pull requests or discussions.**
 
-Instead, email **[security@openmercato.com](mailto:security@openmercato.com)** with:
+### This fork (`mzhernosek/cezar`)
+
+Prefer a **private GitHub security advisory**:
+
+- https://github.com/mzhernosek/cezar/security/advisories/new
+
+Include:
 
 - a description of the vulnerability and its potential impact,
-- the affected version (`cezar --version`) and platform (OS, Node version),
+- the affected version (`cezar --version`) or git SHA and platform (OS, Node version),
 - step-by-step instructions to reproduce it, or a proof of concept,
 - any suggested fix or mitigation, if you have one.
+
+### Upstream Cezar
+
+Issues that also affect unmodified [open-mercato/cezar](https://github.com/open-mercato/cezar)
+may be reported to upstream at
+**[security@openmercato.com](mailto:security@openmercato.com)** (and/or upstream’s
+own security policy). When in doubt, report privately to this fork first; we will
+coordinate with upstream when the finding is shared.
 
 ### What to expect
 
@@ -59,3 +76,8 @@ follow the playbook in
 (contain → patch → `server-deploy` → verify). That guide also covers Ubuntu
 22.04/24.04 hardening and backup/restore. This policy page remains the
 disclosure channel; the hardening guide is the day-two ops checklist.
+
+## Code of Conduct
+
+Community standards and enforcement contacts are in
+[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).

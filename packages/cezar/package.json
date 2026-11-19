@@ -20,7 +20,10 @@
     "web/dist",
     "scripts",
     "skills",
-    "README.md"
+    "README.md",
+    "NOTICE.md",
+    "THIRD_PARTY_NOTICES.md",
+    "CHANGELOG.fork.md"
   ],
   "engines": {
     "node": ">=20"

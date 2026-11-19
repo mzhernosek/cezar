@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/mzhernosek/cezar/security/advisories/new
+    about: Private disclosure only — do not file a public issue. See SECURITY.md.
+  - name: Upstream Cezar
+    url: https://github.com/open-mercato/cezar/issues
+    about: Bugs in unmodified upstream behavior may belong in the original project.
+  - name: Contributing guide
+    url: https://github.com/mzhernosek/cezar/blob/feature/ai-routing/CONTRIBUTING.md
+    about: How to set up the fork, open PRs, and license contributions.

@@ -1,0 +1,53 @@
+name: Bug report
+description: Something in this fork is broken or regressed.
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for filing a report. Do **not** include secrets, tokens, or private paths.
+        Security issues go through [SECURITY.md](../../SECURITY.md), not this form.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What went wrong in one or two sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Minimal steps, commands, and expected vs actual result.
+      placeholder: |
+        1. …
+        2. …
+        Expected: …
+        Actual: …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version / commit
+      description: `cezar --version`, package version, or git SHA.
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Routing mode
+      options:
+        - Manual / routing off (CEZ_ROUTING=0 or strategy manual)
+        - Auto / routing on
+        - Not sure / N/A
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Node version, which agent CLIs are installed.
+    validations:
+      required: false

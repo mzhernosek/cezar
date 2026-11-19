@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { findPackGaps, firstPackReport, IMPACT_PACK_FILES } from './pack-check.ts';
+import { FORK_RELEASE_PACK_FILES } from './release/fork-release.ts';
 
 // The decision behind `npm run check:pack` (scripts/check-pack.mjs): would the
 // npm tarball ship a working cockpit? Pins the R1 "npm pack shipped no UI" bug.
+// FORK-007 also requires notice + font OFL paths in the same list.
 describe('findPackGaps', () => {
   const goodPack = [
     'README.md',
@@ -13,6 +15,7 @@ describe('findPackGaps', () => {
     'web/dist/assets/index-Ck3fQ2ab.js',
     'web/dist/assets/index-B9dL0xyz.css',
     ...IMPACT_PACK_FILES,
+    ...FORK_RELEASE_PACK_FILES,
   ];
 
   it('accepts a tarball with the built shell and at least one asset', () => {
@@ -26,24 +29,55 @@ describe('findPackGaps', () => {
   });
 
   it('rejects a tarball whose shell has no hashed bundles', () => {
-    const gaps = findPackGaps(['dist/index.js', 'web/dist/index.html', ...IMPACT_PACK_FILES]);
+    const gaps = findPackGaps([
+      'dist/index.js',
+      'web/dist/index.html',
+      ...IMPACT_PACK_FILES,
+      ...FORK_RELEASE_PACK_FILES,
+    ]);
     expect(gaps).toHaveLength(1);
     expect(gaps[0]).toContain('web/dist/assets');
   });
 
   it('does not count a bare "web/dist/assets/" prefix as a bundle', () => {
-    const gaps = findPackGaps(['web/dist/index.html', 'web/dist/assets/', ...IMPACT_PACK_FILES]);
+    const gaps = findPackGaps([
+      'web/dist/index.html',
+      'web/dist/assets/',
+      ...IMPACT_PACK_FILES,
+      ...FORK_RELEASE_PACK_FILES,
+    ]);
     expect(gaps).toHaveLength(1);
   });
 
   it('reports both gaps for the pre-redesign file list (the R1 bug)', () => {
     // What `files` shipped before the packaging flip: sources, no Vite build.
-    const legacy = ['README.md', 'dist/index.js', 'web/index.html', 'web/app.js', 'web/style.css', ...IMPACT_PACK_FILES];
+    // Fork notice paths are present so this case isolates the R1 UI gaps only.
+    const legacy = [
+      'README.md',
+      'dist/index.js',
+      'web/index.html',
+      'web/app.js',
+      'web/style.css',
+      ...IMPACT_PACK_FILES,
+      ...FORK_RELEASE_PACK_FILES,
+    ];
     expect(findPackGaps(legacy)).toHaveLength(2);
   });
 
+  it('rejects a tarball without fork NOTICE / font OFL paths (FORK-007)', () => {
+    const withoutNotices = goodPack.filter((f) => !FORK_RELEASE_PACK_FILES.includes(f as (typeof FORK_RELEASE_PACK_FILES)[number]));
+    const gaps = findPackGaps(withoutNotices);
+    expect(gaps).toHaveLength(FORK_RELEASE_PACK_FILES.length);
+    expect(gaps[0]).toContain('NOTICE.md');
+  });
+
   it('does not accept nested lookalikes for the shell (exact path match)', () => {
-    const gaps = findPackGaps(['web/dist/nested/index.html', 'web/dist/assets/a.js', ...IMPACT_PACK_FILES]);
+    const gaps = findPackGaps([
+      'web/dist/nested/index.html',
+      'web/dist/assets/a.js',
+      ...IMPACT_PACK_FILES,
+      ...FORK_RELEASE_PACK_FILES,
+    ]);
     expect(gaps).toHaveLength(1);
     expect(gaps[0]).toContain('web/dist/index.html');
   });

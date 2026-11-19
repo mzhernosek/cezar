@@ -6,7 +6,12 @@
  *  whether the package would ship a working cockpit. Kept dependency-free and
  *  side-effect-free so the decision is unit-testable; the script owns the
  *  `npm pack` invocation and the exit code.
+ *
+ *  FORK-007 also requires attribution / font OFL texts in the same tarball —
+ *  see `findForkNoticePackGaps` in `release/fork-release.ts`.
  */
+
+import { findForkNoticePackGaps } from './release/fork-release.ts';
 
 export const IMPACT_PACK_FILES = [
   'dist/impact/template.html',
@@ -49,5 +54,6 @@ export function findPackGaps(packedFiles: readonly string[]): string[] {
   if (!packedFiles.some((f) => f.startsWith('web/dist/assets/') && f.length > 'web/dist/assets/'.length)) {
     gaps.push('no web/dist/assets/* bundle in the tarball — the shell would load with no JS/CSS');
   }
+  gaps.push(...findForkNoticePackGaps(packedFiles));
   return gaps;
 }

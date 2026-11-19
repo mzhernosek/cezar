@@ -16,5 +16,13 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["release-line.mts", "release.mts", "backport-queue.mts", "upstream-sync.mts", "lib/*.mts"]
+  "include": [
+    "release-line.mts",
+    "release.mts",
+    "backport-queue.mts",
+    "upstream-sync.mts",
+    "fork-release-notes.mts",
+    "desktop-license-bom.mts",
+    "lib/*.mts"
+  ]
 }

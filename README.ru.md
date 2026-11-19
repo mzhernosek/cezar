@@ -236,7 +236,11 @@ release notes по пятницам или review каждого нового pu
 
 ## Участие
 
-- Нашли баг или чего-то не хватает в этом форке? [Откройте issue форка](https://github.com/mzhernosek/cezar/issues).
+Правила вкладов — в [CONTRIBUTING.md](CONTRIBUTING.md), нормы сообщества — в
+[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Уязвимости сообщайте только через
+[SECURITY.md](SECURITY.md), не через публичные issues.
+
+- Нашли баг или чего-то не хватает в этом форке? [Откройте issue форка](https://github.com/mzhernosek/cezar/issues) (шаблоны).
 - Хотите внести вклад? PR приветствуются. Старт — в [local development](docs/reference.md#local-development):
 
 ```bash
@@ -244,6 +248,9 @@ git clone --branch feature/ai-routing https://github.com/mzhernosek/cezar.git &&
 npm ci
 npm run dev
 ```
+
+Тегированные релизы форка должны содержать upstream SHA, changelog и notices —
+[docs/fork-release.md](docs/fork-release.md).
 
 ## Основано на Cezar
 
