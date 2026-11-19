@@ -4,6 +4,7 @@ import {
   InboxIcon,
   LayersIcon,
   ListChecksIcon,
+  PackageIcon,
   SettingsIcon,
   SparklesIcon,
   WorkflowIcon,
@@ -59,6 +60,8 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/tracker', label: 'Tracker', icon: TicketIcon, match: ['/tracker'], tracker: true },
   // After the repo group, before Automations — the approved mockup's order (spec 2026-10-22, Phase 3).
   { to: '/assets', label: 'Assets', icon: LayersIcon, match: ['/assets'] },
+  // UX-602 — release dashboard (staging / SHA approval / deploy / rollback).
+  { to: '/releases', label: 'Releases', icon: PackageIcon, match: ['/releases'] },
   { to: '/automations', label: 'Automations', icon: ZapIcon, match: ['/automations'], automations: true },
   { to: '/skills', label: 'Skills', icon: SparklesIcon, match: ['/skills'], badge: 'skills-update' },
   { to: '/workflows', label: 'Workflows', icon: WorkflowIcon, match: ['/workflows'] },

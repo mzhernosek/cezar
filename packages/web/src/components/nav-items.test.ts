@@ -36,6 +36,7 @@ describe('activeNavPath', () => {
     ['/settings/agents', '/settings'],
 
     ['/assets', '/assets'],
+    ['/releases', '/releases'],
 
     // Full-screen surfaces with no nav home — nothing may light up.
     ['/new', null],

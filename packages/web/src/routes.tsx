@@ -42,6 +42,11 @@ import { TasksOverviewRoute } from './routes/tasks-overview'
 import { NowRoute } from './routes/now/now'
 import { GlobalTasksRoute } from './routes/global-tasks'
 
+/** UX-602 — release dashboard (approval dialogs + CI statuses). */
+const ReleasesRoute = lazyRoute('releases', () =>
+  import('./routes/releases/releases-route').then((m) => ({ default: m.ReleasesRoute })),
+)
+
 // Dashboard charts, drag controls and exports are paid for only on this route.
 const DashboardRoute = lazyRoute('dashboard', () =>
   import('./routes/dashboard').then((m) => ({ default: m.DashboardRoute })),
@@ -381,6 +386,7 @@ const PAGE_TITLE_ROUTES = [
   { pattern: '/github/*', pageLabel: 'GitHub' },
   { pattern: '/tracker/*', pageLabel: 'Tracker' },
   { pattern: '/assets', pageLabel: 'Assets' },
+  { pattern: '/releases', pageLabel: 'Releases' },
   { pattern: '/automations/*', pageLabel: 'Automations' },
   { pattern: '/skills', pageLabel: 'Skills' },
   { pattern: '/inbox', pageLabel: 'Inbox' },
@@ -703,6 +709,16 @@ export const AppRoutes = memo(function AppRoutes() {
         {/* The project Assets page (spec 2026-10-22-html-artifacts-and-impact, Phase 3): a table, no
             preview — light enough to ride the main bundle like the inbox. */}
         <Route path="assets" element={<AssetsRoute />} />
+
+        {/* UX-602 — release dashboard: RC list, SHA approval, CI statuses. */}
+        <Route
+          path="releases"
+          element={
+            <Suspense fallback={<ScreenLoading />}>
+              <ReleasesRoute />
+            </Suspense>
+          }
+        />
 
         {/* The workflow node editor (spec 2026-09-30-workflow-node-editor): /workflows opens a new
             canvas, /workflows/:name deep-links a saved workflow (v1 files open as graphs). */}

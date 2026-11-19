@@ -15,6 +15,19 @@ import {
   type RoutingSimulateRequest,
   type RoutingSimulation,
   type SetRoutingPoliciesInput,
+  releasesListResponseSchema,
+  releaseDetailResponseSchema,
+  releaseApproveResponseSchema,
+  releaseDeployResponseSchema,
+  releaseRollbackResponseSchema,
+  type ReleasesListResponse,
+  type ReleaseDetailResponse,
+  type ReleaseApproveInput,
+  type ReleaseApproveResponse,
+  type ReleaseDeployInput,
+  type ReleaseDeployResponse,
+  type ReleaseRollbackInput,
+  type ReleaseRollbackResponse,
 } from '@open-mercato/cezar-api-client'
 import type {
   DetectedUrlsResponse,
@@ -1498,6 +1511,74 @@ export async function getRoutingDecisions(
     ),
     `/routing/decisions/${encodeURIComponent(taskId)}`,
     routingDecisionsResponseSchema,
+  )
+}
+
+/** UX-602 — release candidates + live CI integration statuses. */
+export async function getReleases(opts?: ReadOptions): Promise<ReleasesListResponse> {
+  return unwrapValidated(
+    await cez.api.v1.p[':projectId'].releases.$get(
+      { param: { projectId: queryScope() } },
+      init(opts),
+    ),
+    '/releases',
+    releasesListResponseSchema,
+  )
+}
+
+export async function getRelease(
+  id: string,
+  opts?: ReadOptions,
+): Promise<ReleaseDetailResponse> {
+  return unwrapValidated(
+    await cez.api.v1.p[':projectId'].releases[':id'].$get(
+      { param: { projectId: queryScope(), id } },
+      init(opts),
+    ),
+    `/releases/${encodeURIComponent(id)}`,
+    releaseDetailResponseSchema,
+  )
+}
+
+export async function approveRelease(
+  id: string,
+  input: ReleaseApproveInput,
+): Promise<ReleaseApproveResponse> {
+  return unwrapValidated(
+    await cez.api.v1.p[':projectId'].releases[':id'].approve.$post({
+      param: { projectId: queryScope(), id },
+      json: input,
+    }),
+    `/releases/${encodeURIComponent(id)}/approve`,
+    releaseApproveResponseSchema,
+  )
+}
+
+export async function deployRelease(
+  id: string,
+  input: ReleaseDeployInput = {},
+): Promise<ReleaseDeployResponse> {
+  return unwrapValidated(
+    await cez.api.v1.p[':projectId'].releases[':id'].deploy.$post({
+      param: { projectId: queryScope(), id },
+      json: input,
+    }),
+    `/releases/${encodeURIComponent(id)}/deploy`,
+    releaseDeployResponseSchema,
+  )
+}
+
+export async function rollbackRelease(
+  id: string,
+  input: ReleaseRollbackInput = {},
+): Promise<ReleaseRollbackResponse> {
+  return unwrapValidated(
+    await cez.api.v1.p[':projectId'].releases[':id'].rollback.$post({
+      param: { projectId: queryScope(), id },
+      json: input,
+    }),
+    `/releases/${encodeURIComponent(id)}/rollback`,
+    releaseRollbackResponseSchema,
   )
 }
 

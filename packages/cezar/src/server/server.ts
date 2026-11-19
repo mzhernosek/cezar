@@ -380,6 +380,7 @@ import { ensureLaunchKey } from './launch-key.ts';
 import { openInTerminal } from './open-in-terminal.ts';
 import { agentSetupRoutes } from './agent-setup-routes.ts';
 import { routingRoutes } from './routing-routes.ts';
+import { releaseRoutes } from './release-routes.ts';
 import type { InstallEnv } from './agent-setup.ts';
 import {
   agentCliRunner,
@@ -8322,10 +8323,16 @@ export function createApp(deps: ServerDeps) {
     probes: deps.backendProbes ?? (async () => (await readHealth()).checks),
   });
 
+  // ---- chained family: release dashboard (project-scoped, UX-602) ----------
+  // Thin HTTP over REL-501..504: list/detail, SHA-bound approve, privileged deploy, rollback.
+  // The CI provider answers real capability / deployment statuses (mock under dry-run).
+  const releaseDashboardRoutes = releaseRoutes();
+
   const v1 = new Hono<ProjectApiEnv>()
     .use('*', resolveProjectScope)
     .route('/', launchKeyRoutes)
     .route('/', routingSimulatorRoutes)
+    .route('/', releaseDashboardRoutes)
     .route('/', skillsRoutes)
     .route('/', uiStateRoutes)
     .route('/', workflowsRoutes)

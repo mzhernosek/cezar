@@ -33,6 +33,7 @@ import {
   getConfig,
   getRoutingDecisions,
   getRoutingPolicies,
+  getReleases,
   getGithub,
   getGithubChecks,
   getGithubSearch,
@@ -304,6 +305,11 @@ export const queryKeys = {
   routing: {
     policies: () => [queryScope(), 'routing', 'policies'] as const,
     decisions: (taskId: string) => [queryScope(), 'routing', 'decisions', taskId] as const,
+  },
+  /** Release dashboard (UX-602). */
+  releases: {
+    list: () => [queryScope(), 'releases'] as const,
+    detail: (id: string) => [queryScope(), 'releases', id] as const,
   },
   get agentConfig() {
     return [queryScope(), 'agent-config'] as const
@@ -1366,6 +1372,14 @@ export function useRoutingDecisions(taskId: string | undefined) {
     queryKey: queryKeys.routing.decisions(taskId ?? ''),
     queryFn: ({ signal }) => getRoutingDecisions(taskId as string, { signal }),
     enabled: Boolean(taskId),
+  })
+}
+
+/** UX-602 — release candidates + CI integration statuses. */
+export function useReleases() {
+  return useQuery({
+    queryKey: queryKeys.releases.list(),
+    queryFn: ({ signal }) => getReleases({ signal }),
   })
 }
 
