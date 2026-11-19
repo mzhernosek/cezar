@@ -1,11 +1,13 @@
 /**
- * CI-401 / CI-402 — CI provider adapter, GitHub Actions mock (FR-501), and
- * staging deployment tracking with smoke/E2E evidence (FR-502).
+ * CI-401 / CI-402 / CI-403 — CI provider adapter, GitHub Actions + Woodpecker
+ * mocks (FR-501), and staging deployment tracking with smoke/E2E evidence
+ * (FR-502).
  *
  * Read seam (`getBuildStatus` / `getCommitSha` / `evaluateCiChecksReadiness`)
  * is the contract GIT-304 (`git/ci-checks.ts`) aggregates against. Staging
  * evidence gates Release Candidates (REL-501); deploy dispatch is ledger- and
- * webhook-idempotent so a replay never starts a second run.
+ * webhook-idempotent so a replay never starts a second run. Woodpecker uses
+ * the documented reduced capability set in `woodpecker-capabilities.ts`.
  */
 
 export {
@@ -71,6 +73,33 @@ export {
   type MockDeploymentRecord,
   type GithubActionsProviderOptions,
 } from './github-actions.ts';
+
+export {
+  WOODPECKER_API_BASELINE,
+  WOODPECKER_API_DOCS_REVISION,
+  WOODPECKER_PROVIDER_ID,
+  WOODPECKER_AVAILABLE_CAPABILITIES,
+  WOODPECKER_UNAVAILABLE_REASONS,
+  isWoodpeckerCapabilityAvailable,
+} from './woodpecker-capabilities.ts';
+
+export {
+  DEFAULT_WOODPECKER_DISPATCH_BOUND,
+  WoodpeckerCiProvider,
+  createWoodpeckerCiProvider,
+  type WoodpeckerPipelineRecord,
+  type WoodpeckerProviderOptions,
+} from './woodpecker.ts';
+
+export {
+  CI_CONTRACT_SHA_A,
+  CI_CONTRACT_SHA_B,
+  assertCapabilityPartition,
+  seedSuccessfulCheck,
+  smokeShaBoundReads,
+  smokeDispatchReplay,
+  type SeedBuildOptions,
+} from './contract-fixtures.ts';
 
 export {
   DEFAULT_STAGING_REQUIRED_SUITES,
