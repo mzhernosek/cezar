@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { runnerSchema } from './health.ts';
+import { approvedPlanSchema } from './plan-decompose.ts';
 
 /**
  * The DISPATCH family of `/api/v1`: a task may dispatch other tasks (spec
@@ -129,6 +130,12 @@ export const dispatchSchema = z.object({
     .optional(),
   /** Set at turn end once `costUsd ≥ budgetUsd`: the run parks and stops auto-continuing. */
   overBudget: z.boolean().optional(),
+  /**
+   * TASK-106: the last planChain decomposition the user approved on this parent. Absent until
+   * `POST /runs/:id/plan/approve` succeeds. Re-approval reuses these child run ids (no duplicate
+   * dispatch) and may fill remaining slots up to the in-flight cap.
+   */
+  approvedPlan: approvedPlanSchema.optional(),
 });
 export type RunDispatch = z.infer<typeof dispatchSchema>;
 export type DispatchPendingAsk = NonNullable<RunDispatch['pendingAsk']>;

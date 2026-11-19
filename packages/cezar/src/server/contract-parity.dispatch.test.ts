@@ -2,7 +2,13 @@ import type { InferRequestType, InferResponseType } from 'hono/client';
 import { hc } from 'hono/client';
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
-import type { dispatchInputSchema, dispatchReportSchema, dispatchResponseSchema } from '@open-mercato/cezar-contract';
+import type {
+  approvePlanInputSchema,
+  approvePlanResponseSchema,
+  dispatchInputSchema,
+  dispatchReportSchema,
+  dispatchResponseSchema,
+} from '@open-mercato/cezar-contract';
 import type { AppType } from './app-type.ts';
 
 /**
@@ -21,16 +27,20 @@ describe('src/contract/dispatch.ts matches the dispatch routes exactly', () => {
   type Run = (typeof client.api.v1.runs)[':id'];
   type Dispatch201 = InferResponseType<Run['dispatch']['$post'], 201>;
   type Report200 = InferResponseType<Run['report']['$post'], 200>;
+  type Approve201 = InferResponseType<Run['plan']['approve']['$post'], 201>;
   type DispatchBody = InferRequestType<Run['dispatch']['$post']>['json'];
   type ReportBody = InferRequestType<Run['report']['$post']>['json'];
+  type ApproveBody = InferRequestType<Run['plan']['approve']['$post']>['json'];
 
   type _Checks = [
     Assert<Exact<z.infer<typeof dispatchResponseSchema>, Dispatch201>>,
     Assert<Exact<{ ok: true }, Report200>>,
+    Assert<Exact<z.infer<typeof approvePlanResponseSchema>, Approve201>>,
     // The request halves. `z.input`, not `z.infer`: what a CALLER may send is the schema's input
     // side, and the two differ wherever a field carries a default (the report's arrays).
     Assert<Exact<z.input<typeof dispatchInputSchema>, DispatchBody>>,
     Assert<Exact<z.input<typeof dispatchReportSchema>, ReportBody>>,
+    Assert<Exact<z.input<typeof approvePlanInputSchema>, ApproveBody>>,
   ];
 
   it('is enforced by tsc, not at runtime', () => {

@@ -146,7 +146,11 @@ import {
   registerProjectInputSchema,
   updateProjectInputSchema,
 } from '@open-mercato/cezar-contract';
-import { dispatchInputSchema, dispatchReportSchema } from '@open-mercato/cezar-contract';
+import {
+  approvePlanInputSchema,
+  dispatchInputSchema,
+  dispatchReportSchema,
+} from '@open-mercato/cezar-contract';
 import { detectEnvironment, type BackendCheck } from '../core/backend-detect.ts';
 import { resolveCursorAgentBin } from '../core/cursor-bin.ts';
 import { resolveAntigravityBin } from '../core/antigravity-runner.ts';
@@ -201,6 +205,7 @@ import {
   type WorkflowDef,
 } from '../workflows/types.ts';
 import { planChain, slugify } from '../planner.ts';
+import { childrenFromPlanChain, planIdFor } from '../planner-decompose.ts';
 import { discoverSkills } from '../skills.ts';
 import { SkillsUpdateConflictError, SkillsUpdateCoordinator, SkillsUpdateService, type SkillsUpdateState } from '../skills-update.ts';
 import { selfUpdateApplyRequestSchema, selfUpdateChannelRequestSchema, selfUpdateDevelopmentQuerySchema } from '@open-mercato/cezar-contract';
@@ -4300,6 +4305,23 @@ export function createApp(deps: ServerDeps) {
       const blocked = await providerActionError([(await loadConfig(repoRoot)).defaultRunner], { repoRoot });
       if (blocked) return c.json({ error: blocked }, 409);
       return c.json(await planChain(repoRoot, parsed.data.task));
+    })
+    /** TASK-106: planChain decomposition into proposed children — never dispatches. */
+    .post('/plan/decompose', jsonZodValidator(planSchema), async (c) => {
+      const { root: repoRoot } = c.get('project');
+      const { task } = c.req.valid('json');
+      const blocked = await providerActionError([(await loadConfig(repoRoot)).defaultRunner], { repoRoot });
+      if (blocked) return c.json({ error: blocked }, 409);
+      const plan = await planChain(repoRoot, task);
+      const children = childrenFromPlanChain(plan, task);
+      return c.json({
+        ...(plan.name ? { name: plan.name } : {}),
+        steps: plan.steps,
+        rationale: plan.rationale,
+        fallback: plan.fallback,
+        planId: planIdFor(children),
+        children,
+      });
     });
 
   // ---- GitHub automations --------------------------------------------------
@@ -5054,6 +5076,7 @@ export function createApp(deps: ServerDeps) {
   const dispatchRoutes = new Hono<ProjectApiEnv>()
     .use('/runs/:id/dispatch', requireDispatch)
     .use('/runs/:id/report', requireDispatch)
+    .use('/runs/:id/plan/approve', requireDispatch)
 
     /** Create ONE child of run `:id`. Refusals (cap, budget, settled parent) are 409 with the
      *  reason — the same text the parent's transcript notes. */
@@ -5081,6 +5104,14 @@ export function createApp(deps: ServerDeps) {
       const recorded = manager.recordReport(c.req.param('id'), c.req.valid('json'));
       if (!recorded) return c.json({ error: 'run is not part of a dispatch tree' }, 404);
       return c.json({ ok: true as const });
+    })
+
+    /** TASK-106: approve a planChain decomposition and dispatch its children (idempotent). */
+    .post('/runs/:id/plan/approve', jsonZodValidator(approvePlanInputSchema), (c) => {
+      const { manager } = c.get('project');
+      const outcome = manager.approveDecomposedPlan(c.req.param('id'), c.req.valid('json'));
+      if ('refused' in outcome) return c.json({ error: outcome.refused }, 409);
+      return c.json(outcome, 201);
     });
 
   // ---- runs ----------------------------------------------------------------

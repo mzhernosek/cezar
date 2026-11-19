@@ -113,7 +113,14 @@ import { backstopRender } from '../impact/publish.ts';
 // Task dispatch (spec 2026-09-10-dispatch). Every import below is inert unless the feature is
 // ON *and* the run carries a `dispatch`: `dispatchOf()` is the single gate, and a run without one
 // takes byte-for-byte the path it took before this feature existed.
-import type { DispatchInput, DispatchIntent, DispatchReport, RunDispatch } from '@open-mercato/cezar-contract';
+import type {
+  ApprovePlanInput,
+  ApprovePlanResponse,
+  DispatchInput,
+  DispatchIntent,
+  DispatchReport,
+  RunDispatch,
+} from '@open-mercato/cezar-contract';
 import { resolveCapabilities } from '../server/capabilities.ts';
 import { composeDispatchPrompt } from '../dispatch/prompts.ts';
 import {
@@ -145,6 +152,11 @@ import {
   usd,
   withPendingReport,
 } from '../dispatch/engine.ts';
+import {
+  planIdFor,
+  proposedChildrenIssue,
+  topoSortProposed,
+} from '../planner-decompose.ts';
 import { isReclaimable, reclaimWorktrees, rematerializeReclaimedWorktree } from '../runs/retention.ts';
 import {
   AgentTempDirError,
@@ -3606,13 +3618,16 @@ export class RunManager {
   dispatch(
     parentId: string,
     input: DispatchInput,
-    /** Internal only (graph nodes — never the route): run the child as this workflow instead of
-     *  the single synthetic step an agent's order gets. */
+    /** Internal only (graph nodes / plan approve — never the public dispatch route): run the child
+     *  as this workflow instead of the single synthetic step an agent's order gets, and/or attach
+     *  taskMetadata (TASK-106 dependencies between approved children). */
     opts: {
       workflow?: WorkflowDef;
       /** Live read of the automation store (#1980): an agent's own dispatch under a tree its
        *  automation launched is refused while that automation is paused. Graph nodes are exempt. */
       automationPaused?: (automationId: string) => boolean;
+      /** TASK-106: sibling dependencies resolved to run ids at approve time. */
+      taskMetadata?: RunRecord['taskMetadata'];
     } = {},
   ): { id: string; branch?: string } | { refused: string } {
     if (!this.dispatchEnabled()) return { refused: 'dispatch is disabled on this cockpit (CEZ_DISPATCH=0) — the operator turned it off. Do not substitute sub-agents or do the delegated work yourself: stop and report that dispatch is disabled.' };
@@ -3702,6 +3717,7 @@ export class RunManager {
       ...(childModel ? { model: childModel } : {}),
       ...(childAccount ? { agentProfile: childAccount } : {}),
       autonomous: true,
+      ...(opts.taskMetadata ? { taskMetadata: opts.taskMetadata } : {}),
       dispatch: {
         rootRunId,
         parentRunId: parentId,
@@ -3748,6 +3764,135 @@ export class RunManager {
     const state = this.active.get(parentId);
     if (state) state.dispatchedThisTurn = true;
     return { id: child.id, ...(child.branch ? { branch: child.branch } : {}) };
+  }
+
+  /**
+   * TASK-106: approve a planChain decomposition and dispatch its children.
+   *
+   * The plan itself (`POST /plan/decompose`) never creates runs — only this path does. Re-approval
+   * of the same `planId` reuses already-dispatched run ids (no duplicates) and may fill remaining
+   * slots up to the existing in-flight cap. Cap refusals set `capped: true` instead of inventing
+   * a parallel spawn path.
+   */
+  approveDecomposedPlan(
+    parentId: string,
+    input: ApprovePlanInput,
+  ): ApprovePlanResponse | { refused: string } {
+    if (!this.dispatchEnabled()) {
+      return {
+        refused:
+          'dispatch is disabled on this cockpit (CEZ_DISPATCH=0) — the operator turned it off. Do not substitute sub-agents or do the delegated work yourself: stop and report that dispatch is disabled.',
+      };
+    }
+    const parent = this.store.getRun(parentId);
+    if (!parent) return { refused: `no such run: ${parentId}` };
+    if (isTerminalStatus(parent.status)) {
+      return { refused: `run ${parentId} has already settled (${parent.status})` };
+    }
+    if (planIdFor(input.children) !== input.planId) {
+      return { refused: 'planId does not match the proposed children — re-run decompose and approve that proposal' };
+    }
+    const issue = proposedChildrenIssue(input.children);
+    if (issue) return { refused: issue };
+    const order = topoSortProposed(input.children);
+    if ('cycle' in order) return { refused: order.cycle };
+
+    const existing = parent.dispatch?.approvedPlan;
+    if (existing && existing.planId !== input.planId) {
+      return {
+        refused: `run ${parentId} already has an approved plan (${existing.planId}); cancel those children before approving another`,
+      };
+    }
+
+    const mapping = new Map<string, { runId: string; branch?: string }>();
+    if (existing?.planId === input.planId) {
+      for (const entry of existing.children) {
+        const child = this.store.getRun(entry.runId);
+        if (child) mapping.set(entry.id, { runId: entry.runId, ...(child.branch ? { branch: child.branch } : {}) });
+      }
+    }
+
+    let capped = false;
+    const note = (message: string, tone?: 'danger') =>
+      this.store.appendEvent(parentId, {
+        type: 'note',
+        stepId: this.active.get(parentId)?.currentStepId,
+        message,
+        ...(tone ? { tone } : {}),
+      });
+
+    for (const child of order) {
+      if (mapping.has(child.id)) continue;
+      const depRunIds: string[] = [];
+      let depsReady = true;
+      for (const dep of child.dependsOn ?? []) {
+        const mapped = mapping.get(dep);
+        if (!mapped) {
+          // Predecessor was not dispatched yet (likely capped) — leave this child for a later approve.
+          depsReady = false;
+          capped = true;
+          break;
+        }
+        depRunIds.push(mapped.runId);
+      }
+      if (!depsReady) continue;
+
+      const spawned = this.dispatch(
+        parentId,
+        {
+          objective: child.objective,
+          title: child.title,
+          ...(child.scope ? { scope: child.scope } : {}),
+        },
+        {
+          ...(depRunIds.length
+            ? { taskMetadata: { schemaVersion: 1 as const, dependencies: depRunIds } }
+            : {}),
+        },
+      );
+      if ('refused' in spawned) {
+        if (/already in flight|the cap is/i.test(spawned.refused)) {
+          capped = true;
+          note(`plan approve paused — ${spawned.refused}`);
+          break;
+        }
+        note(`plan approve refused — ${spawned.refused}`, 'danger');
+        return { refused: spawned.refused };
+      }
+      mapping.set(child.id, { runId: spawned.id, ...(spawned.branch ? { branch: spawned.branch } : {}) });
+    }
+
+    const children = input.children
+      .map((c) => {
+        const mapped = mapping.get(c.id);
+        return mapped ? { id: c.id, runId: mapped.runId, ...(mapped.branch ? { branch: mapped.branch } : {}) } : null;
+      })
+      .filter((c): c is { id: string; runId: string; branch?: string } => c !== null);
+
+    // Persist even a partial approve so a re-confirm reuses the same run ids.
+    if (!parent.dispatch) {
+      this.store.updateRun(parentId, { dispatch: { rootRunId: parentId } });
+    }
+    this.updateDispatch(parentId, (current) => ({
+      ...current,
+      approvedPlan: {
+        planId: input.planId,
+        idempotencyKey: existing?.idempotencyKey ?? input.idempotencyKey,
+        children: children.map((c) => ({ id: c.id, runId: c.runId })),
+      },
+    }));
+
+    if (children.length === 0 && capped) {
+      return { refused: `no child could be dispatched — the in-flight cap is full under ${parentId}` };
+    }
+    if (children.length === 0) {
+      return { refused: 'no child was dispatched from the approved plan' };
+    }
+
+    note(
+      `approved plan ${input.planId.slice(0, 8)} — ${children.length}/${input.children.length} child${children.length === 1 ? '' : 'ren'} dispatched${capped ? ' (capped; re-approve to fill remaining slots)' : ''}`,
+    );
+    return { planId: input.planId, children, capped };
   }
 
   /**
