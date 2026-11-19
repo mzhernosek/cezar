@@ -26,7 +26,7 @@ export interface Skill {
   path: string;
   /** `builtin`: a skill cezar ships itself — the `create-cezar-automation` constant (spec
    *  2026-09-13-automations-from-prompt, only while automations are reachable) and the directory
-   *  skills under the package's `skills/` (`change-impact`). Always listed last. */
+   *  skills under the package's `skills/` (`change-impact`, `stack-*` TASK-105). Always listed last. */
   source: 'ai' | 'cezar' | 'agents' | 'global' | 'team' | 'builtin';
   /** A repo-local agent command, not a skill (spec 2026-11-05-project-slash-commands). */
   kind?: 'command';

@@ -221,3 +221,6 @@ export const ASSESS_IMPACT_WORKFLOW: WorkflowDef = {
   source: 'built-in',
   steps: [{ id: 'assess', name: 'Assess impact', skill: 'change-impact', prompt: ASSESS_IMPACT_PROMPT }],
 };
+
+/** Stack profiles (TASK-105): Laravel/Python/Go/Frontend/Docs/DevOps over YAML/Skills. */
+export { STACK_WORKFLOWS, STACK_WORKFLOW_NAMES, STACK_TEMPLATES, stackVerifyCommand } from './stack-templates.ts';
