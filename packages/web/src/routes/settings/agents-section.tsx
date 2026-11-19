@@ -566,7 +566,7 @@ function FallbackField({
           <details>
             <summary className="w-fit cursor-pointer rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">Scope and permissions</summary>
             <div className="mt-2 space-y-2">
-              <p>Quick task and the final step of step-list workflows can switch agents; workflow graphs and earlier steps keep waiting for the limit to reset.</p>
+              <p>Quick task, the final step of step-list workflows, and workflow graphs can switch agents (graphs resume at the failed node so completed work is kept); earlier step-list steps keep waiting for the limit to reset.</p>
               <p>Task budgets still apply. Tool restrictions are enforced by Claude only; other agents run with their own permissions.</p>
             </div>
           </details>

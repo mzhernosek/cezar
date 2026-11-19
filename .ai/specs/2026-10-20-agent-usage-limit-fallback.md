@@ -11,11 +11,13 @@ It uses an ordinary continuation; it does not create a child task or perform an 
 fallback-specific commit, merge or push. Existing autosave and checkout lifecycle rules apply,
 including tasks running in place rather than in an isolated worktree.
 
-Supported execution is **Quick task and sequential step-list workflows whose last step is an
-agent step**, including subsequent continuations of those tasks. In a multi-step workflow,
-fallback applies only while that last step is running. Workflow graphs, check steps and earlier workflow steps
-do not transfer to another agent. They retain ordinary reset-time auto-resume where eligible.
-Setup and worktree lifecycle failures do not initiate fallback.
+Supported execution is **Quick task, sequential step-list workflows whose last step is an
+agent step, and workflow graphs (ROUTE-208)**, including subsequent continuations of those
+tasks. In a multi-step step-list workflow, fallback applies only while that last step is
+running — a mid-list failure keeps ordinary reset-time auto-resume. On a graph, fallback
+re-enters at the failed agent node under the successor account: the worktree and completed
+nodes (`graphState` outputs/loops/taken) are preserved; check steps and setup/worktree
+lifecycle failures do not initiate fallback.
 
 ## Configuration and consent
 

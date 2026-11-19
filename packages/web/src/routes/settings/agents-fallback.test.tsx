@@ -123,7 +123,8 @@ describe('automatic fallback settings', () => {
     for (const id of describedBy.split(' ')) expect(document.getElementById(id)).not.toBeNull()
     const terms = section()?.textContent ?? ''
     expect(terms).toContain('receives the task and its repository context')
-    expect(terms).toContain('workflow graphs and earlier steps keep waiting')
+    expect(terms).toContain('workflow graphs can switch agents')
+    expect(terms).toContain('earlier step-list steps keep waiting')
     expect(terms).toContain('the task stops')
   })
 

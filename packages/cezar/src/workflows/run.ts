@@ -213,6 +213,7 @@ import {
   enterGraph,
   globMatch,
   graphRailSteps,
+  graphToSteps,
   loopBodyIds,
   edgeFrom,
   forkShape,
@@ -1133,6 +1134,9 @@ export interface StartRunInput {
   /** Internal (#1300): this job resumes the agent step a usage limit interrupted. Set only by
    *  `fireAutoResume` (and a restart that revives that queued job), never derived in `execute`. */
   usageLimitResume?: boolean;
+  /** Internal (ROUTE-208): re-enter a graph workflow at the exhausted agent node under a
+   *  fallback account — fresh session, preserved `graphState` (completed nodes stay done). */
+  agentFallbackResume?: boolean;
 }
 
 /**
@@ -2519,6 +2523,11 @@ export class RunManager {
           this.pendingContinuations.delete(runId);
           if (!job && !continuation) continue;
           if (continuation && this.retireRevokedFallback(runId, continuation.stepId)) continue;
+          // Graph fallback re-enters as a workflow job (no continue-* step); same consent gate.
+          if (job?.input.agentFallbackResume) {
+            const stepId = this.store.getRun(runId)?.fallbackEpisode?.current?.stepId;
+            if (stepId && this.retireRevokedFallback(runId, stepId)) continue;
+          }
           // ROUTE-206: a starting run counts against its account's cap from THIS tick, so
           // its key must be exact — persist the resolved default when the record names none
           // (a routed run already carries its choice; execute re-persists the same value).
@@ -2610,11 +2619,10 @@ export class RunManager {
       const run = this.store.getRun(id);
       const job = this.pendingJobs.get(id);
       if (!run || !job) continue;
-      // A step's explicit runner/model outranks routing (ROUTE-203's workflow layer). Graph
-      // workflows are ROUTE-208's scope; a graph run keeps today's path here.
-      const step = job.workflow.graph
-        ? undefined
-        : job.workflow.steps.find((s) => stepKind(s) === 'agent' && (s.runner || s.model));
+      // A step's explicit runner/model outranks routing (ROUTE-203's workflow layer). On a
+      // graph, the first agent node with an override (walk order) is the same signal.
+      const step = (job.workflow.graph ? graphToSteps(job.workflow.graph) : job.workflow.steps)
+        .find((s) => stepKind(s) === 'agent' && (s.runner || s.model));
       const resolution = resolveRoutingPolicyFor({
         repoRoot: this.repoRoot,
         ...(run.taskMetadata
@@ -2801,7 +2809,11 @@ export class RunManager {
       // Folded through the same helper `pump()` uses (#472) so a restart carries the stack.
       // Idempotent: hydration always composes from `run.task` + the stack, never from an
       // already-folded `input.task`, so re-hydrating at dequeue yields the same string.
-      input: { ...this.workflowInput(run), ...(this.queuedUsageLimitResume(run) ? { usageLimitResume: true } : {}) },
+      input: {
+        ...this.workflowInput(run),
+        ...(this.queuedUsageLimitResume(run) ? { usageLimitResume: true } : {}),
+        ...(this.queuedAgentFallbackResume(run) ? { agentFallbackResume: true } : {}),
+      },
     });
     this.enqueue(run.id);
     this.store.appendEvent(run.id, { type: 'lifecycle', message: `${reason} — task re-queued` });
@@ -4075,7 +4087,7 @@ export class RunManager {
     // be the feature working against the clearest signal the user can give it.
     if (run.archived || run.fallbackEpisode?.done) return;
     // An explicitly enabled fallback owns this failure only when it can transfer the task safely;
-    // every other case — graphs included — takes the reset-time auto-resume exactly as on main.
+    // otherwise the reset-time auto-resume keeps today's path (including graphs with fallback off).
     if (this.claimAgentFallback(run)) return;
     if (run.fallbackEpisode?.pending) {
       this.store.updateRun(runId, {
@@ -4165,15 +4177,15 @@ export class RunManager {
   }
 
   /**
-   * Automatic agent fallback (spec 2026-10-20-agent-usage-limit-fallback). Describe the failure
-   * only when fallback owns it — the caller then skips the reset-time resume. Owns it only when the run's
-   * own snapshot enabled it, the failure is a proven exhaustion (or a reserved successor that
-   * could not start), and the failed step was the task's last: graphs and a v1 file with steps
-   * still ahead keep the main behaviour, because a continuation would silently skip that work.
+   * Automatic agent fallback (spec 2026-10-20-agent-usage-limit-fallback, ROUTE-208). Describe the
+   * failure only when fallback owns it — the caller then skips the reset-time resume. Owns it when
+   * the run's own snapshot enabled it, the failure is a proven exhaustion (or a reserved successor
+   * that could not start), and transferring is safe: the last agent of a step-list, or any agent
+   * node of a graph (re-entered at the cursor so completed nodes are not repeated).
    */
   private fallbackFailure(run: RunRecord) {
     const snapshot = run.fallbackPolicy;
-    if (!snapshot?.enabled || run.workflowDef?.graph) return undefined;
+    if (!snapshot?.enabled) return undefined;
     const failed = [...run.steps].reverse().find((step) => step.status === 'failed');
     if (!failed || failed.kind === 'check') return undefined;
     const episode = run.fallbackEpisode;
@@ -4183,7 +4195,15 @@ export class RunManager {
       && !isUsageExhaustion(run.error)
       && !this.stepProducedOutput(run.id, failed.id);
     if (!successorFailedToStart && !isUsageExhaustion(run.error)) return undefined;
-    if (!failed.id.startsWith('continue-')) {
+    const graph = run.workflowDef?.graph;
+    if (graph) {
+      // Graph path (ROUTE-208): only an agent node (or a continue-* from an older episode) may
+      // transfer. Mid-graph is safe because admission re-enters at the cursor.
+      if (!failed.id.startsWith('continue-')) {
+        const node = graph.nodes.find((n) => n.id === failed.id);
+        if (node?.type !== 'agent') return undefined;
+      }
+    } else if (!failed.id.startsWith('continue-')) {
       const defined = run.workflowDef?.steps ?? [];
       const index = defined.findIndex((step) => step.id === failed.id);
       if (index !== -1 && index < defined.length - 1) return undefined;
@@ -4325,18 +4345,29 @@ export class RunManager {
       }
       // The reservation: written before the continuation exists, so no restart can pick it twice.
       this.store.updateRun(runId, { fallbackEpisode: { pending: true, attempted: [...attempted], ...(run.fallbackEpisode?.current ? { current: run.fallbackEpisode.current } : {}) } });
-      const switched = this.continueRun(runId, {
-        text: AGENT_FALLBACK_PROMPT,
-        runner: candidate.provider as RunnerId,
-        // Auto clears the previous agent's pin rather than carrying it to another provider.
-        model: candidate.model ?? '',
-        agentProfile: candidate.profileId,
-      }, true, { freshSessionAllowed: true });
+      const graph = run.workflowDef?.graph;
+      // ROUTE-208: a graph re-enters at the failed node (worktree + completed nodes preserved).
+      // Step-list / quick-task keep the continue-* path so sequential behaviour is unchanged.
+      const switched = graph && !failedStepId.startsWith('continue-')
+        ? this.queueGraphFallback(runId, {
+            runner: candidate.provider as RunnerId,
+            model: candidate.model ?? '',
+            agentProfile: candidate.profileId,
+          }, failedStepId)
+        : this.continueRun(runId, {
+            text: AGENT_FALLBACK_PROMPT,
+            runner: candidate.provider as RunnerId,
+            // Auto clears the previous agent's pin rather than carrying it to another provider.
+            model: candidate.model ?? '',
+            agentProfile: candidate.profileId,
+          }, true, { freshSessionAllowed: true });
       if (!switched.ok) {
         this.store.appendEvent(runId, { type: 'note', message: `fallback skipped ${label(key)} — ${switched.error ?? 'unknown error'}` });
         continue;
       }
-      const stepId = [...(this.store.getRun(runId)?.steps ?? [])].reverse().find((step) => step.id.startsWith('continue-'))?.id;
+      const stepId = graph && !failedStepId.startsWith('continue-')
+        ? failedStepId
+        : [...(this.store.getRun(runId)?.steps ?? [])].reverse().find((step) => step.id.startsWith('continue-'))?.id;
       this.store.updateRun(runId, { fallbackEpisode: { attempted: [...attempted], ...(stepId ? { current: { key, stepId } } : {}) } });
       this.store.appendEvent(runId, {
         type: 'lifecycle',
@@ -4354,6 +4385,82 @@ export class RunManager {
       tone: 'danger',
       message: `no fallback agent could continue — every agent in Settings → Agents → Automatic fallback was tried or unavailable${resets ? `; ${resets}` : ''}. Continue this task manually.`,
     });
+  }
+
+  /**
+   * ROUTE-208 — graph fallback admission: same account/model switch as `continueRun`, but
+   * re-queue the workflow at the exhausted node instead of appending a continue-* step. The
+   * worktree and `graphState` (outputs, loops, taken) stay on the record so completed nodes
+   * are not walked again.
+   */
+  private queueGraphFallback(
+    runId: string,
+    opts: { runner: RunnerId; model?: string; agentProfile?: string },
+    failedStepId: string,
+  ): { ok: boolean; error?: string } {
+    if (this.lifecycle.isBlocked(runId)) return { ok: false, error: 'Resolve the worktree lifecycle operation first' };
+    if (this.active.has(runId) || this.starting.has(runId)) return { ok: false, error: 'run is still active' };
+    const run = this.store.getRun(runId);
+    if (!run?.workflowDef?.graph) return { ok: false, error: 'not a graph workflow' };
+    if (agentModelsLocked(this.repoRoot) && (opts.model?.trim())) {
+      return { ok: false, error: AGENT_MODELS_LOCKED_ERROR };
+    }
+    const targetRunner = opts.runner;
+    if (opts.model && modelConflictsWithRunner(opts.model, targetRunner)) {
+      return { ok: false, error: `model '${opts.model}' is not a ${targetRunner} model` };
+    }
+    this.clearAutoResume(runId);
+    const inheritedPinIsForeign =
+      opts.model === undefined &&
+      run.model !== undefined &&
+      !pinSurvivesRunnerSwitch(run.model, run.runner ?? 'claude', targetRunner);
+    this.store.updateRun(runId, {
+      runner: targetRunner,
+      ...(opts.model !== undefined
+        ? { model: opts.model === '' ? undefined : opts.model }
+        : inheritedPinIsForeign
+          ? { model: undefined }
+          : {}),
+      reasoningEffort: undefined,
+      ...(opts.agentProfile !== undefined ? { agentProfile: opts.agentProfile } : {}),
+      // Cursor stays on the failed node; loops/taken/outputs from the walk so far are kept.
+      graphState: {
+        loops: {},
+        taken: [],
+        ...run.graphState,
+        cursor: failedStepId,
+      },
+      status: 'queued',
+      error: undefined,
+      finishedAt: undefined,
+      currentStepId: undefined,
+    });
+    const latest = this.store.getRun(runId);
+    if (!latest?.workflowDef) return { ok: false, error: 'workflow definition missing' };
+    this.pendingJobs.set(runId, {
+      workflow: latest.workflowDef,
+      input: { ...this.workflowInput(latest), agentFallbackResume: true },
+    });
+    this.enqueue(runId);
+    return { ok: true };
+  }
+
+  /** A queued graph-fallback job revived after restart (ROUTE-208). */
+  private queuedAgentFallbackResume(run: RunRecord): boolean {
+    const stepId = run.fallbackEpisode?.current?.stepId;
+    if (!run.workflowDef?.graph || !stepId || stepId.startsWith('continue-')) return false;
+    return run.steps.some((step) => step.id === stepId);
+  }
+
+  /** The graph agent node a fallback successor must re-enter (ROUTE-208). */
+  private agentFallbackResumeStep(run: RunRecord): StepState | undefined {
+    const stepId = run.fallbackEpisode?.current?.stepId;
+    const step = stepId
+      ? run.steps.find((candidate) => candidate.id === stepId)
+      : [...run.steps].reverse().find((candidate) => candidate.status === 'failed' && candidate.kind === 'agent');
+    if (!step || step.kind === 'check') return undefined;
+    if (!run.workflowDef?.graph?.nodes.some((node) => node.id === step.id && node.type === 'agent')) return undefined;
+    return { ...step };
   }
 
   /**
@@ -4616,7 +4723,7 @@ export class RunManager {
     this.queue.push(runId);
     this.store.updateRun(runId, {
       status: 'queued',
-      startedAt: input.usageLimitResume ? run.startedAt : undefined,
+      startedAt: (input.usageLimitResume || input.agentFallbackResume) ? run.startedAt : undefined,
       currentStepId: undefined,
     });
     this.store.appendEvent(runId, {
@@ -6683,9 +6790,15 @@ export class RunManager {
 
   private async execute(runId: string, workflow: WorkflowDef, input: StartRunInput, ownerToken?: symbol): Promise<void> {
     const original = this.store.getRun(runId);
-    // Only a job queued as a usage-limit resume re-enters its interrupted agent (#1300); the
-    // step/session checkpoint survives missing optional attempt accounting.
-    const resumeStep = input.usageLimitResume && original ? this.interruptedWorkflowStep(original) : undefined;
+    // Usage-limit resume (#1300) or graph agent-fallback (ROUTE-208) re-enters at the interrupted
+    // agent; the step/session checkpoint survives missing optional attempt accounting.
+    const resumeStep = original
+      ? input.agentFallbackResume
+        ? this.agentFallbackResumeStep(original)
+        : input.usageLimitResume
+          ? this.interruptedWorkflowStep(original)
+          : undefined
+      : undefined;
     const state: ActiveRun = {
       ownerToken: ownerToken ?? Symbol('run-owner'),
       cancelled: false,
@@ -7039,11 +7152,13 @@ export class RunManager {
       extraSystemPrompt,
       startImages,
       startAttachments,
-      // #1300: a usage-limit resume re-enters the walk at its interrupted agent node.
+      // #1300 / ROUTE-208: a usage-limit or agent-fallback resume re-enters at the interrupted node.
       resume: resumeStep
         ? { loops: {}, taken: [], ...this.store.getRun(runId)?.graphState, cursor: resumeStep.id }
         : this.store.getRun(runId)?.graphState,
-      usageLimitResume: resumeStep,
+      ...(input.agentFallbackResume
+        ? { agentFallbackResume: resumeStep }
+        : { usageLimitResume: resumeStep }),
     });
 
     // How a mid-workflow ask park (#917) ended, read once before the settlement
@@ -7142,6 +7257,8 @@ export class RunManager {
       resume?: RunRecord['graphState'];
       /** The agent step a usage limit interrupted (#1300); `resume.cursor` points at it. */
       usageLimitResume?: StepState;
+      /** ROUTE-208: same cursor resume, but a fresh session under the fallback account. */
+      agentFallbackResume?: StepState;
     },
   ): Promise<string | null> {
     const { input, skills, emit, taskBackend, extraSystemPrompt } = ctx;
@@ -7242,8 +7359,13 @@ export class RunManager {
       ? { kind: 'node', node: resumeNode, transitions: [] }
       : enterGraph(graph, loopCounts);
     if (resumeNode) {
-      const why = ctx.usageLimitResume?.id !== resumeNode.id ? 'a restart'
-        : autoResumeReasonFor(ctx.usageLimitResume.error) === 'transient' ? 'a temporary provider failure' : 'a usage limit';
+      const why = ctx.agentFallbackResume?.id === resumeNode.id
+        ? 'an agent fallback'
+        : ctx.usageLimitResume?.id !== resumeNode.id
+          ? 'a restart'
+          : autoResumeReasonFor(ctx.usageLimitResume.error) === 'transient'
+            ? 'a temporary provider failure'
+            : 'a usage limit';
       emit({ type: 'note', message: `resuming the workflow at "${resumeNode.name ?? resumeNode.id}" after ${why}` });
     }
     else record(step.transitions);
@@ -7307,10 +7429,17 @@ export class RunManager {
       } else if (node.type === 'agent') {
         const stepIdx = workflow.steps.findIndex((s) => s.id === node.id);
         const rendered = nodeToStep(node);
+        // ROUTE-208: the fallback successor owns this retry — a node-level runner/model pin
+        // must not override the account that just took over.
+        const fallbackHere = resuming && ctx.agentFallbackResume?.id === node.id;
+        if (fallbackHere) {
+          rendered.runner = undefined;
+          rendered.model = undefined;
+        }
         if (rendered.prompt) rendered.prompt = renderNodeRefs(rendered.prompt, outputs);
         const verdicts = node.verdicts ?? [];
         if (verdicts.length) rendered.prompt = `${rendered.prompt ?? '{{task}}'}\n\n${verdictInstruction(verdicts)}`;
-        const backend = node.runner ?? taskBackend;
+        const backend = (fallbackHere ? undefined : node.runner) ?? taskBackend;
         const lastTurn = { text: '' };
         const failure = await this.runAgentStep(
           runId,
@@ -7326,15 +7455,17 @@ export class RunManager {
           extraSystemPrompt,
           stepIdx >= 0 ? chainStepNote(workflow.steps, stepIdx) : undefined,
           startAttachments,
-          resuming && ctx.usageLimitResume?.id === node.id
-            ? {
-                ...(RESUMABLE_BACKENDS.has(backend) ? { resumeSessionId: ctx.usageLimitResume.sessionId } : {}),
-                lastTurn,
-                usageLimitResume: ctx.usageLimitResume,
-              }
-            : resuming
-              ? this.resumeInterruptedAgent(runId, node, backend, rendered, lastTurn)
-              : { resumeSessionId: this.graphResumeSession(runId, node, backend, emit), lastTurn },
+          fallbackHere
+            ? { lastTurn, agentFallbackResume: ctx.agentFallbackResume }
+            : resuming && ctx.usageLimitResume?.id === node.id
+              ? {
+                  ...(RESUMABLE_BACKENDS.has(backend) ? { resumeSessionId: ctx.usageLimitResume.sessionId } : {}),
+                  lastTurn,
+                  usageLimitResume: ctx.usageLimitResume,
+                }
+              : resuming
+                ? this.resumeInterruptedAgent(runId, node, backend, rendered, lastTurn)
+                : { resumeSessionId: this.graphResumeSession(runId, node, backend, emit), lastTurn },
         );
         startImages = undefined;
         checkFailure = null;
@@ -8302,10 +8433,17 @@ export class RunManager {
     attachments: PersistedAttachment[] = [],
     /** Graph-workflow hooks (spec 2026-09-30-workflow-node-editor): reopen an earlier session
      *  instead of minting one, and hand back the last turn's text for verdict parsing.
-     *  `usageLimitResume` reopens a step a usage limit interrupted (#1300). */
-    graphHooks?: { resumeSessionId?: string; lastTurn?: { text: string }; usageLimitResume?: StepState },
+     *  `usageLimitResume` reopens a step a usage limit interrupted (#1300).
+     *  `agentFallbackResume` is a fresh-session handoff under a new account (ROUTE-208). */
+    graphHooks?: {
+      resumeSessionId?: string;
+      lastTurn?: { text: string };
+      usageLimitResume?: StepState;
+      agentFallbackResume?: StepState;
+    },
   ): Promise<string | null> {
     const resumeStep = graphHooks?.usageLimitResume;
+    const agentFallbackStep = graphHooks?.agentFallbackResume;
     let systemPrompt: string | undefined;
     // An attachment-only task (telemetry 18c930de) — the note stands in for the missing text, so a
     // step template (`Review: {{task}}`) still reads as a sentence.
@@ -8342,7 +8480,20 @@ export class RunManager {
     // `execute`. Expand before the chain/check/attachment prefixes so the leading slash still
     // matches; a leading `/name` that is not a known skill passes through byte-for-byte.
     userPrompt = expandRegistrySlashSkillText(userPrompt, state.skills ?? [], step.runner ?? taskBackend);
-    if (resumeStep) {
+    if (agentFallbackStep) {
+      userPrompt = `${AGENT_FALLBACK_PROMPT}\n\nCurrent task and queued updates:\n\n${userPrompt}`;
+      const record = this.store.getRun(runId);
+      const context = record
+        ? freshContinuationContext(record, this.store.readEvents(runId), this.attachmentsDir(runId))
+        : undefined;
+      if (context) userPrompt = `${context}\n\n---\n\n## New user instruction\n${userPrompt}`;
+      emit({
+        type: 'user-message',
+        stepId: step.id,
+        text: 'Sent automatically by cezar: Continue this task from the previous agent’s handoff and the existing worktree.',
+        imageCount: 0,
+      });
+    } else if (resumeStep) {
       const resumePrompt = autoResumeReasonFor(resumeStep.error) === 'transient' ? TRANSIENT_RETRY_PROMPT : AUTO_RESUME_PROMPT;
       userPrompt = `${resumePrompt}\n\nCurrent task and queued updates:\n\n${userPrompt}`;
     }
@@ -8712,11 +8863,29 @@ export class RunManager {
     // reads the wrong account's config dir finds no session and silently starts a fresh one.
     // Resolved together with the temp-directory preflight (#785): the step fails with a named,
     // actionable error instead of spawning a backend whose shell would return empty output.
+    // Consent / availability for a graph fallback successor — same gate as runContinuation.
+    if (agentFallbackStep) {
+      const fallback = this.store.getRun(runId);
+      if (fallback?.fallbackEpisode?.current?.stepId === step.id) {
+        const profile = fallback.agentProfile ?? DEFAULT_AGENT_ACCOUNT_ID;
+        const accounts = await loadFallbackAccounts();
+        const missing = profile !== DEFAULT_AGENT_ACCOUNT_ID
+          && !accounts?.accounts.some((account) => account.id === profile && account.provider === stepBackend);
+        const refusal = missing ? 'fallback account no longer exists'
+          : await this.fallbackProviderRefusal(stepBackend, profile);
+        if (state.cancelled) return 'cancelled';
+        if (!fallback.fallbackPolicy || !fallbackConsentCurrent(fallback.fallbackPolicy as AgentFallbackPolicy, getAgentFallbackPolicySync(this.repoRoot))) {
+          return 'automatic fallback was switched off before the next agent started';
+        }
+        if (refusal) return refusal;
+      }
+    }
     let stepProfile: Awaited<ReturnType<RunManager['agentEnvForStep']>>;
     try {
       stepProfile = await this.agentEnvForStep(runId, stepBackend, {
         generateFollowups: followupsEnabled() && input.generateFollowups !== false,
-        ...(resumeStep ? { recordedProfileId: resumeStep.profileId ?? DEFAULT_AGENT_ACCOUNT_ID } : {}),
+        // Usage-limit resume keeps the interrupted account; agent fallback must not.
+        ...(resumeStep && !agentFallbackStep ? { recordedProfileId: resumeStep.profileId ?? DEFAULT_AGENT_ACCOUNT_ID } : {}),
       });
     } catch (err) {
       if (err instanceof AgentTempDirError || err instanceof TrackerAgentBindingError) return err.message;
@@ -8730,6 +8899,15 @@ export class RunManager {
     state.currentStepId = step.id;
     this.beginUsageInvocation(runId, state, step.id);
     if (state.cancelled) return 'cancelled';
+    // Preparation awaits can outlive consent for a graph fallback successor.
+    if (agentFallbackStep) {
+      const current = this.store.getRun(runId);
+      if (!current?.fallbackPolicy || !fallbackConsentCurrent(
+        current.fallbackPolicy as AgentFallbackPolicy, getAgentFallbackPolicySync(this.repoRoot),
+      )) {
+        return 'automatic fallback was switched off before the next agent started';
+      }
+    }
     const launch = (launchSessionId: string, resume: boolean, prompt: string): AgentSession =>
       runner.startSession(
         {

@@ -57,8 +57,11 @@ describe('automatic agent fallback', () => {
   beforeEach(async () => {
     savedEnv.CEZ_DRY_RUN = process.env.CEZ_DRY_RUN;
     savedEnv.CEZ_MOCK_LIMIT_RESET_SECONDS = process.env.CEZ_MOCK_LIMIT_RESET_SECONDS;
+    savedEnv.CEZ_ROUTING = process.env.CEZ_ROUTING;
     process.env.CEZ_DRY_RUN = '1';
     process.env.CEZ_MOCK_LIMIT_RESET_SECONDS = '3600';
+    // Fallback tests pin Claude's dry-run mock:limit path; Auto routing must not reassign the runner.
+    process.env.CEZ_ROUTING = '0';
     repoRoot = mkdtempSync(join(tmpdir(), 'cez-fallback-run-'));
     await run('git', ['init', '-q', '-b', 'main'], { cwd: repoRoot });
     writeFileSync(join(repoRoot, 'a.txt'), 'one\n');
@@ -166,22 +169,78 @@ describe('automatic agent fallback', () => {
     expect(store.getRun(started.id)?.fallbackPolicy).toBeUndefined();
   }, 40_000);
 
-  it('keeps graph workflows on the reset-time auto-resume even with fallback enabled', async () => {
+  it('hands a graph workflow to the next agent at the failed node without adding a continue step (ROUTE-208)', async () => {
     registerAccounts(['second']);
     await enable([{ provider: 'claude', profileId: 'second' }]);
     manager = new RunManager(store, repoRoot);
     const { getAgentFallbackPolicy } = await import('../workspace/agent-fallback.ts');
-    const graphRun = store.createRun({ title: 'g', workflow: 'graph', task: 't', runner: 'claude', steps: [{ id: 'work', name: 'Work', kind: 'agent' }] });
+    const graph: WorkflowDef = {
+      name: 'graph',
+      source: 'built-in',
+      steps: [
+        { id: 'first', name: 'First', prompt: '{{task}}' },
+        { id: 'second', name: 'Second', prompt: 'finish {{task}}' },
+      ],
+      graph: {
+        nodes: [
+          { id: 'start', type: 'start' },
+          { id: 'first', type: 'agent', name: 'First', prompt: '{{task}}' },
+          { id: 'second', type: 'agent', name: 'Second', prompt: 'finish {{task}}' },
+          { id: 'done', type: 'end', status: 'success' },
+        ],
+        edges: [
+          { from: 'start', to: 'first' },
+          { from: 'first.done', to: 'second' },
+          { from: 'second.done', to: 'done' },
+        ],
+      },
+    };
+    const graphRun = store.createRun({
+      title: 'g', workflow: 'graph', task: 't', runner: 'claude', worktree: false,
+      steps: [
+        { id: 'first', name: 'First', kind: 'agent' },
+        { id: 'second', name: 'Second', kind: 'agent' },
+      ],
+    });
     store.updateRun(graphRun.id, {
       status: 'failed',
       error: 'Claude AI usage limit reached|' + String(Math.floor(Date.now() / 1000) + 3600),
       fallbackPolicy: await getAgentFallbackPolicy(repoRoot),
-      workflowDef: { name: 'graph', source: 'built-in', steps: [{ id: 'work', name: 'Work', prompt: '{{task}}' }], graph: { start: 'work', nodes: { work: { step: 'work' } } } } as unknown as WorkflowDef,
+      workflowDef: graph,
+      worktree: false,
+      graphState: {
+        loops: {},
+        taken: ['start.->first', 'first.done->second'],
+        cursor: 'second',
+        outputs: { first: { summary: 'done' } },
+      },
     });
-    store.updateStep(graphRun.id, 'work', { status: 'failed', sessionId: 'sess-1' });
+    store.updateStep(graphRun.id, 'first', { status: 'done', sessionId: 'sess-first' });
+    store.updateStep(graphRun.id, 'second', { status: 'failed', sessionId: 'sess-second', backend: 'claude', profileId: 'default' });
     (manager as unknown as { scheduleAutoResumeIfLimited(id: string): void }).scheduleAutoResumeIfLimited(graphRun.id);
-    expect(store.getRun(graphRun.id)?.fallbackEpisode).toBeUndefined();
-    expect(store.getRun(graphRun.id)?.autoResumeAt).toBeDefined();
+    await until(() => store.getRun(graphRun.id)?.fallbackEpisode?.current !== undefined, 'graph fallback to reserve successor');
+    const record = store.getRun(graphRun.id)!;
+    expect(record.agentProfile).toBe('second');
+    expect(record.fallbackEpisode?.current?.stepId).toBe('second');
+    expect(record.steps.map((step) => step.id)).toEqual(['first', 'second']);
+    expect(record.steps.find((step) => step.id === 'first')?.status).toBe('done');
+    expect(record.graphState?.outputs?.first).toEqual({ summary: 'done' });
+    expect(record.graphState?.cursor).toBe('second');
+    expect(record.worktree).toBe(false);
+    expect(record.autoResumeAt).toBeUndefined();
+    expect(messages(graphRun.id)).toContain('claude · Default reached its usage limit — claude · Second · auto model continues this task');
+  }, 40_000);
+
+  it('keeps sequential step-list fallback on continue-* when a graph is absent', async () => {
+    registerAccounts(['second']);
+    await enable([{ provider: 'claude', profileId: 'second' }]);
+    manager = new RunManager(store, repoRoot);
+    const id = await failedRun({});
+    decide(id);
+    await until(() => store.getRun(id)?.fallbackEpisode?.current !== undefined, 'sequential fallback reserved');
+    const record = store.getRun(id)!;
+    expect(record.fallbackEpisode?.current?.stepId?.startsWith('continue-')).toBe(true);
+    expect(record.workflowDef?.graph).toBeUndefined();
   }, 40_000);
 
   it('does not switch providers on a transient rate limit', async () => {
