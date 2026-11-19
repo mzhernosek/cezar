@@ -27,6 +27,10 @@
 
 ## Updating from upstream
 
+Automate the trial branch with `npx tsx scripts/upstream-sync.mts prepare` (FORK-006). It fetches `upstream`, opens `sync/upstream-<sha>-<date>` from the fork integration ref (`develop` by default), and merges with `git merge --no-ff` so history stays intact. A conflict leaves the merge in progress for a human — never `-X ours/theirs`, squash or rebase. After Verification on that branch, `npx tsx scripts/upstream-sync.mts promote --branch <sync-branch> --tests-passed` only prints the merge recipe; it does not auto-merge into `develop` or touch `main`.
+
+Manual outline (same guarantees):
+
 1. Check that the working directory is clean, fetch upstream and create a dedicated sync branch from the fork's integration ref. Review the incoming commit range, especially contract, state, runner, authentication, permissions and event changes.
 2. Integrate upstream on the sync branch, resolve conflicts manually and review the resulting diff. Keep the original licenses, authorship and history. Record the new upstream SHA (and tag, if any) in this file and release notes.
 3. Run the gates below. Compare the original Manual/mock path and newly enabled flows and open a scoped PR in the fork. Integration and publication go through the maintainers' normal approvals.
@@ -39,6 +43,7 @@ Use Node 20+ and the lockfile. The initial audit used Node 22.23.4 and npm 10.9.
 npm ci
 npm run typecheck
 npm run test -- packages/cezar/src/release/upstream-baseline.test.ts
+npm run test -- packages/cezar/src/release/upstream-sync.test.ts
 npm test
 npm run test:unit
 npm run build

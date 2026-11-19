@@ -35,6 +35,7 @@
     "test:unit": "npm run test:unit -w @open-mercato/cezar",
     "test:package": "npm run test:package -w @open-mercato/cezar",
     "test:e2e": "sh .ai/scripts/e2e.sh",
+    "upstream:sync": "tsx scripts/upstream-sync.mts",
     "pretypecheck": "npm run build:server",
     "typecheck": "npm run typecheck:contract && npm run typecheck:client && npm run typecheck:server && npm run typecheck:web && npm run typecheck:release",
     "typecheck:client": "npm run typecheck -w @open-mercato/cezar-api-client",

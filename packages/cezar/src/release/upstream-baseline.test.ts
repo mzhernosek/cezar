@@ -41,9 +41,11 @@ describe('upstream baseline (FORK-004)', () => {
     expect(body).toContain('runner-model-catalog.ts');
     expect(body).toContain('quick-task');
     expect(body).toMatch(/## Updating from upstream/);
+    expect(body).toContain('scripts/upstream-sync.mts');
     expect(body).toMatch(/## Verification/);
     expect(body).toContain('npm run typecheck');
     expect(body).toContain('npm run test:package');
+    expect(body).toContain('upstream-sync.test.ts');
     expect(body).toContain('open-mercato/cezar');
     expect(body).toContain('tasks/gap-analysis.md');
   });
