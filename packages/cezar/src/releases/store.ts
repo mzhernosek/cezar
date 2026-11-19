@@ -131,6 +131,34 @@ const releaseCandidateSchema = z
       })
       .passthrough()
       .optional(),
+    productionVerification: z
+      .object({
+        deployedSha: z.string().min(7).max(64),
+        environment: z.literal('production'),
+        state: z.enum(['verifying', 'verified', 'failed', 'timed_out']),
+        startedAt: z.string().min(1).max(64),
+        checkedAt: z.string().min(1).max(64),
+        deadlineAt: z.string().min(1).max(64),
+        buildId: z.string().max(200).optional(),
+        environmentUrl: z.string().max(2_000).optional(),
+        reason: z.string().max(2_000).optional(),
+        attemptCount: z.number().int().positive(),
+      })
+      .passthrough()
+      .optional(),
+    rollback: z
+      .object({
+        fromSha: z.string().min(7).max(64),
+        deployedSha: z.string().min(7).max(64),
+        at: z.string().min(1).max(64),
+        actorId: z.string().min(1).max(128),
+        operationId: z.string().min(1).max(200),
+        reason: z.string().max(2_000).optional(),
+        buildId: z.string().max(200).optional(),
+        automatic: z.boolean().optional(),
+      })
+      .passthrough()
+      .optional(),
     createdAt: z.string().min(1).max(64),
     updatedAt: z.string().min(1).max(64),
   })

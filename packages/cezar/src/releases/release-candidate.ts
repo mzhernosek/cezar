@@ -110,6 +110,51 @@ export interface ReleaseProductionDeploy {
   at: string;
 }
 
+/**
+ * REL-504 — outcome of post-deploy verification against the CI deployment
+ * surface. `deployedSha` is what production actually reports (must match the
+ * approved RC SHA on success).
+ */
+export const RELEASE_VERIFICATION_STATES = [
+  'verifying',
+  'verified',
+  'failed',
+  'timed_out',
+] as const;
+export type ReleaseVerificationState = (typeof RELEASE_VERIFICATION_STATES)[number];
+
+export interface ReleaseProductionVerification {
+  /** SHA the deployment surface reported (or the expected SHA while pending). */
+  deployedSha: string;
+  environment: 'production';
+  state: ReleaseVerificationState;
+  startedAt: string;
+  checkedAt: string;
+  /** Absolute deadline — past this, verify recovers via timeout path. */
+  deadlineAt: string;
+  buildId?: string;
+  environmentUrl?: string;
+  reason?: string;
+  /** How many verify polls ran (incl. timeout recoveries). */
+  attemptCount: number;
+}
+
+/**
+ * REL-504 — durable rollback record. `deployedSha` is the SHA left in
+ * production after rollback (usually `refs.previousReleaseSha`).
+ */
+export interface ReleaseRollbackRecord {
+  fromSha: string;
+  /** SHA production was rolled back to. */
+  deployedSha: string;
+  at: string;
+  actorId: string;
+  operationId: string;
+  reason?: string;
+  buildId?: string;
+  automatic?: boolean;
+}
+
 /** Durable Release Candidate record. */
 export interface ReleaseCandidate {
   schemaVersion: 1;
@@ -131,6 +176,10 @@ export interface ReleaseCandidate {
   approval?: ReleaseApproval;
   /** Set when the privileged controller dispatched production CI (REL-503). */
   productionDeploy?: ReleaseProductionDeploy;
+  /** Set while / after REL-504 post-deploy verification. */
+  productionVerification?: ReleaseProductionVerification;
+  /** Set when a controlled rollback completed (REL-504). */
+  rollback?: ReleaseRollbackRecord;
   createdAt: string;
   updatedAt: string;
 }
