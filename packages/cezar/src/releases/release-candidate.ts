@@ -20,10 +20,18 @@ import type { SecurityRole } from '../security/roles.ts';
 
 const SHA_RE = /^[0-9a-f]{7,64}$/i;
 
-/** Closed RC lifecycle before REL-503 deploy transitions take over. */
+/**
+ * RC lifecycle. REL-503 adds `deploying`; REL-504 owns verifying / terminal
+ * deploy outcomes (`deployed` / `failed` / `rolled_back`).
+ */
 export const RELEASE_CANDIDATE_STATUSES = [
   'awaiting_approval',
   'approved',
+  'deploying',
+  'verifying',
+  'deployed',
+  'failed',
+  'rolled_back',
   'superseded',
 ] as const;
 export type ReleaseCandidateStatus = (typeof RELEASE_CANDIDATE_STATUSES)[number];
@@ -89,6 +97,19 @@ export interface ReleaseApproval {
   stagingEvidenceFingerprint: string;
 }
 
+/**
+ * REL-503 — production CI dispatch recorded on the RC (one build per
+ * operationId). Verification / rollback live in REL-504.
+ */
+export interface ReleaseProductionDeploy {
+  buildId: string;
+  commitSha: string;
+  operationId: string;
+  providerId?: string;
+  workflow?: string;
+  at: string;
+}
+
 /** Durable Release Candidate record. */
 export interface ReleaseCandidate {
   schemaVersion: 1;
@@ -108,6 +129,8 @@ export interface ReleaseCandidate {
   risk: ReleaseRiskReport;
   rollbackPlan?: string;
   approval?: ReleaseApproval;
+  /** Set when the privileged controller dispatched production CI (REL-503). */
+  productionDeploy?: ReleaseProductionDeploy;
   createdAt: string;
   updatedAt: string;
 }

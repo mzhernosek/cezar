@@ -41,6 +41,8 @@ export {
   credentialAudience,
   isPrivilegedCredentialName,
   stripPrivilegedCredentials,
+  buildControllerEnv,
+  controllerHasDeployCredentials,
   type CredentialAudience,
 } from './credentials.ts';
 

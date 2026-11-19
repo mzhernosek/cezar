@@ -120,6 +120,17 @@ const releaseCandidateSchema = z
       })
       .passthrough()
       .optional(),
+    productionDeploy: z
+      .object({
+        buildId: z.string().min(1).max(200),
+        commitSha: z.string().min(7).max(64),
+        operationId: z.string().min(1).max(200),
+        providerId: z.string().max(128).optional(),
+        workflow: z.string().max(200).optional(),
+        at: z.string().min(1).max(64),
+      })
+      .passthrough()
+      .optional(),
     createdAt: z.string().min(1).max(64),
     updatedAt: z.string().min(1).max(64),
   })

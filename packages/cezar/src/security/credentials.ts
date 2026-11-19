@@ -86,3 +86,60 @@ export function stripPrivilegedCredentials(
   }
   return out;
 }
+
+/**
+ * Safe process names a privileged controller may keep alongside deploy secrets.
+ * Never includes agent forge tokens or arbitrary host secrets.
+ */
+const CONTROLLER_BASE_ENV_NAMES: ReadonlySet<string> = new Set([
+  'PATH',
+  'HOME',
+  'TMPDIR',
+  'TEMP',
+  'TMP',
+  'LANG',
+  'LC_ALL',
+  'TZ',
+  'USER',
+  'LOGNAME',
+  'SHELL',
+  'CEZ_HOME',
+  'CEZ_DRY_RUN',
+]);
+
+/**
+ * REL-503 — env for the separate privileged deploy controller. Keeps only
+ * controller-only credentials plus a tiny process base. Agent children use
+ * `buildChildEnv` / `stripPrivilegedCredentials` instead and never see these.
+ */
+export function buildControllerEnv(
+  source: NodeJS.ProcessEnv = process.env,
+  extra: NodeJS.ProcessEnv = {},
+): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = {};
+  for (const [name, value] of Object.entries(source)) {
+    if (value === undefined) continue;
+    const key = name.toUpperCase();
+    if (CONTROLLER_BASE_ENV_NAMES.has(key) || isPrivilegedCredentialName(name)) {
+      out[name] = value;
+    }
+  }
+  for (const [name, value] of Object.entries(extra)) {
+    if (value === undefined) continue;
+    const key = name.toUpperCase();
+    if (CONTROLLER_BASE_ENV_NAMES.has(key) || isPrivilegedCredentialName(name)) {
+      out[name] = value;
+    }
+  }
+  return out;
+}
+
+/** True when the controller env carries at least one deploy/production secret. */
+export function controllerHasDeployCredentials(env: NodeJS.ProcessEnv): boolean {
+  for (const name of Object.keys(env)) {
+    if (!isPrivilegedCredentialName(name)) continue;
+    const value = env[name];
+    if (typeof value === 'string' && value.length > 0) return true;
+  }
+  return false;
+}
