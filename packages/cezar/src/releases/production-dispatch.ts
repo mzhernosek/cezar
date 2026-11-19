@@ -27,6 +27,12 @@ import {
   type SecurityRole,
 } from '../security/index.ts';
 import {
+  DEFAULT_DEPLOY_PROFILE,
+  isDeployProfile,
+  resolveDeployProfile,
+  type DeployProfile,
+} from './deploy-profiles.ts';
+import {
   evaluateReleaseApprovalValidity,
   type ReleaseApprovalInvalidCode,
 } from './release-approval.ts';
@@ -36,10 +42,9 @@ import type {
 } from './release-candidate.ts';
 import { saveReleaseCandidate } from './store.ts';
 
-const SHA_RE = /^[0-9a-f]{7,64}$/i;
+export { DEFAULT_PRODUCTION_WORKFLOW } from './deploy-profiles.ts';
 
-/** Fixed production workflow — never interpolated from task / issue text. */
-export const DEFAULT_PRODUCTION_WORKFLOW = 'production.yml';
+const SHA_RE = /^[0-9a-f]{7,64}$/i;
 
 export type ProductionDispatchBlockCode =
   | 'role_denied'
@@ -51,7 +56,8 @@ export type ProductionDispatchBlockCode =
   | 'dispatch_rejected'
   | 'ledger_refused'
   | 'invalid_sha'
-  | 'invalid_actor';
+  | 'invalid_actor'
+  | 'invalid_profile';
 
 export type DispatchProductionResult =
   | {
@@ -91,7 +97,15 @@ export interface DispatchProductionReleaseInput {
   /** Optional extra controller-only credentials (tests / vault inject). */
   controllerExtraEnv?: NodeJS.ProcessEnv;
   dataDir?: string;
+  /**
+   * REL-505 deploy profile. Defaults to `rebuild_deploy`. Both profiles share
+   * the same SHA / approval gates; only the CI workflow inputs differ.
+   */
+  profile?: DeployProfile;
+  /** Override the profile's workflow file (controller config, never task text). */
   workflow?: string;
+  /** Extra workflow_dispatch inputs merged onto the profile defaults. */
+  workflowInputs?: Readonly<Record<string, string>>;
   ref?: string;
   operationId?: string;
   checks?: readonly CiCheck[] | null;
@@ -102,15 +116,20 @@ export interface DispatchProductionReleaseInput {
   env?: NodeJS.ProcessEnv;
 }
 
-/** Stable ledger key — one production deploy intent per project + RC + SHA. */
+/**
+ * Stable ledger key — one production deploy intent per project + RC + SHA +
+ * profile (REL-505). Omitting profile keeps the REL-503 key shape.
+ */
 export function releaseDeployOperationId(parts: {
   projectId?: string;
   releaseId: string;
   commitSha: string;
+  profile?: DeployProfile;
 }): string {
   const project = parts.projectId?.trim() || 'default';
   const sha = normalizeCiSha(parts.commitSha);
-  return `release_deploy:${project}:${parts.releaseId}:${sha}`;
+  const base = `release_deploy:${project}:${parts.releaseId}:${sha}`;
+  return parts.profile ? `${base}:${parts.profile}` : base;
 }
 
 function isoFrom(ms: number): string {
@@ -143,6 +162,7 @@ function deployFromDispatch(
   providerId: string,
   workflow: string,
   at: string,
+  profile: DeployProfile,
 ): ReleaseProductionDeploy {
   return {
     buildId: dispatch.buildId,
@@ -150,6 +170,7 @@ function deployFromDispatch(
     operationId,
     providerId,
     workflow,
+    profile,
     at,
   };
 }
@@ -171,6 +192,21 @@ export async function dispatchProductionRelease(
       phase: 'deploy_blocked',
     };
   }
+
+  const profileRaw = input.profile ?? DEFAULT_DEPLOY_PROFILE;
+  if (!isDeployProfile(profileRaw)) {
+    return {
+      ok: false,
+      code: 'invalid_profile',
+      reason: `unknown deploy profile "${String(profileRaw)}"`,
+      phase: 'deploy_blocked',
+    };
+  }
+  const profile = profileRaw;
+  const profileConfig = resolveDeployProfile(profile, {
+    ...(input.workflow ? { workflow: input.workflow } : {}),
+    ...(input.workflowInputs ? { inputs: input.workflowInputs } : {}),
+  });
 
   if (!canRole(input.role, 'access_deploy_credentials')) {
     return {
@@ -257,14 +293,14 @@ export async function dispatchProductionRelease(
     };
   }
 
-  const workflow =
-    input.workflow?.trim() || DEFAULT_PRODUCTION_WORKFLOW;
+  const workflow = profileConfig.workflow;
   const operationId =
     input.operationId ??
     releaseDeployOperationId({
       projectId: input.candidate.projectId,
       releaseId: input.candidate.id,
       commitSha,
+      profile,
     });
 
   const nowMs = input.now?.() ?? Date.now();
@@ -285,7 +321,7 @@ export async function dispatchProductionRelease(
       actor: actorId,
       projectId: input.candidate.projectId,
       headSha: commitSha,
-      detail: `production deploy RC ${input.candidate.id} @${commitSha.slice(0, 12)}`,
+      detail: `production ${profile} RC ${input.candidate.id} @${commitSha.slice(0, 12)}`,
       ...clock,
     });
 
@@ -309,6 +345,13 @@ export async function dispatchProductionRelease(
           diagnostic: begin.diagnostic,
         };
       }
+      const replayProfile =
+        (typeof begin.record.result?.profile === 'string' &&
+        isDeployProfile(begin.record.result.profile)
+          ? begin.record.result.profile
+          : undefined) ??
+        stored?.profile ??
+        profile;
       const deploy: ReleaseProductionDeploy = stored ?? {
         buildId,
         commitSha: resultSha,
@@ -321,6 +364,7 @@ export async function dispatchProductionRelease(
           typeof begin.record.result?.workflow === 'string'
             ? begin.record.result.workflow
             : workflow,
+        profile: replayProfile,
         at:
           typeof begin.record.result?.at === 'string'
             ? begin.record.result.at
@@ -350,8 +394,9 @@ export async function dispatchProductionRelease(
     workflow,
     ...(input.ref ? { ref: input.ref } : {}),
     inputs: {
-      environment: 'production',
+      ...profileConfig.inputs,
       releaseId: input.candidate.id,
+      deploy_profile: profile,
     },
   });
 
@@ -383,6 +428,7 @@ export async function dispatchProductionRelease(
     input.provider.id,
     workflow,
     at,
+    profile,
   );
 
   const candidate: ReleaseCandidate = {
@@ -404,11 +450,12 @@ export async function dispatchProductionRelease(
         environment: 'production',
         providerId: deploy.providerId,
         workflow: deploy.workflow,
+        profile,
         releaseId: candidate.id,
         at: deploy.at,
         dispatched: dispatch.status === 'dispatched',
       },
-      detail: `production build ${deploy.buildId}`,
+      detail: `production ${profile} build ${deploy.buildId}`,
       ...clock,
     });
     appendAuditEvent(
@@ -422,11 +469,12 @@ export async function dispatchProductionRelease(
         projectId: candidate.projectId,
         operationId,
         headSha: commitSha,
-        detail: `RC ${candidate.id} production deploy dispatched`,
+        detail: `RC ${candidate.id} ${profile} dispatched`,
         data: {
           releaseId: candidate.id,
           buildId: deploy.buildId,
           workflow: deploy.workflow,
+          profile,
           providerId: deploy.providerId,
         },
       },

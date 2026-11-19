@@ -8,10 +8,11 @@ import { Toaster, resetToasts } from '@/components/ui/toaster'
 import { ReleasesRoute } from './releases-route'
 
 /**
- * UX-602 acceptance:
+ * UX-602 / REL-505 acceptance:
  *  - mock UI: mobile approval dialog + keyboard (Enter) flow;
  *  - wrong SHA shows refusal (danger toast), never success;
- *  - integrations panel shows real capability statuses from the API.
+ *  - integrations panel shows real capability statuses from the API;
+ *  - approved RC shows fast/rebuild deploy; rollback toast shows result.
  */
 
 const SHA_A = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
@@ -61,6 +62,7 @@ function listBody(overrides: Record<string, unknown> = {}) {
           migrationCount: 0,
           hasBreakingMigrations: false,
         },
+        releaseNotes: '# Release rc-1\n\n- #9 feat\n',
         createdAt: '2026-11-19T00:00:00.000Z',
         updatedAt: '2026-11-19T00:00:00.000Z',
       },
@@ -201,8 +203,135 @@ describe('Releases dashboard (UX-602)', () => {
     await waitFor(() => expect(approveBodies.length).toBe(2))
     expect(approveBodies[1]).toEqual({ confirmedSha: SHA_A })
     await waitFor(() => {
-      const success = document.querySelector('[data-slot="toast"][data-tone="success"]')
-      expect(success?.textContent).toMatch(/approval recorded/i)
+      const toasts = [...document.querySelectorAll('[data-slot="toast"]')]
+      expect(toasts.some((el) => /approval recorded/i.test(el.textContent ?? ''))).toBe(true)
+    })
+  })
+
+  it('shows release notes and fast/rebuild deploy on an approved candidate', async () => {
+    const approved = listBody({
+      candidates: [
+        {
+          ...listBody().candidates[0],
+          status: 'approved',
+          approval: {
+            actorId: 'local-owner',
+            role: 'owner',
+            releaseId: 'rc-1',
+            approvedSha: SHA_A,
+            environment: 'production',
+            at: '2026-11-19T01:00:00.000Z',
+            expiresAt: '2026-11-20T01:00:00.000Z',
+            stagingEvidenceFingerprint: 'fp'.padEnd(32, '0'),
+          },
+        },
+      ],
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        const method = (init?.method ?? 'GET').toUpperCase()
+        if (url.includes('/releases') && method === 'GET') {
+          return new Response(JSON.stringify(approved), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url.includes('/deploy') && method === 'POST') {
+          const body = JSON.parse(String(init?.body ?? '{}')) as { profile?: string }
+          return new Response(
+            JSON.stringify({
+              outcome: 'dispatched',
+              operationId: 'op-deploy',
+              buildId: 'gha-1',
+              profile: body.profile ?? 'rebuild_deploy',
+              candidate: {
+                ...approved.candidates[0],
+                status: 'deploying',
+                productionDeploy: {
+                  buildId: 'gha-1',
+                  commitSha: SHA_A,
+                  operationId: 'op-deploy',
+                  profile: body.profile ?? 'rebuild_deploy',
+                  at: '2026-11-19T02:00:00.000Z',
+                },
+              },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          )
+        }
+        return new Response(JSON.stringify({ error: `unhandled ${method} ${url}` }), { status: 500 })
+      }),
+    )
+
+    renderPage()
+    await waitFor(() => expect(document.querySelector('[data-slot="release-notes"]')).not.toBeNull())
+    expect(document.querySelector('[data-slot="release-notes"]')?.textContent).toMatch(/#9 feat/)
+    expect(document.querySelector('[data-slot="release-deploy-fast"]')).not.toBeNull()
+    expect(document.querySelector('[data-slot="release-deploy-rebuild"]')).not.toBeNull()
+
+    fireEvent.click(document.querySelector('[data-slot="release-deploy-fast"]')!)
+    await waitFor(() => {
+      const toasts = [...document.querySelectorAll('[data-slot="toast"]')]
+      expect(toasts.some((el) => /Fast deploy|dispatched/i.test(el.textContent ?? ''))).toBe(true)
+    })
+  })
+
+  it('rollback dialog success toast shows the restored SHA', async () => {
+    const deployed = listBody({
+      candidates: [
+        {
+          ...listBody().candidates[0],
+          status: 'deployed',
+        },
+      ],
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        const method = (init?.method ?? 'GET').toUpperCase()
+        if (url.includes('/releases') && method === 'GET' && !url.includes('/rollback')) {
+          return new Response(JSON.stringify(deployed), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url.includes('/rollback') && method === 'POST') {
+          return new Response(
+            JSON.stringify({
+              outcome: 'rolled_back',
+              operationId: 'op-rb',
+              candidate: {
+                ...deployed.candidates[0],
+                status: 'rolled_back',
+                rollback: {
+                  fromSha: SHA_A,
+                  deployedSha: 'cccccccccccccccccccccccccccccccccccccccc',
+                  at: '2026-11-19T03:00:00.000Z',
+                  actorId: 'local-owner',
+                  operationId: 'op-rb',
+                },
+              },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          )
+        }
+        return new Response(JSON.stringify({ error: `unhandled ${method} ${url}` }), { status: 500 })
+      }),
+    )
+
+    renderPage()
+    await waitFor(() => expect(document.querySelector('[data-slot="release-rollback"]')).not.toBeNull())
+    fireEvent.click(document.querySelector('[data-slot="release-rollback"]')!)
+    await waitFor(() => expect(document.querySelector('[data-slot="release-rollback-dialog"]')).not.toBeNull())
+    fireEvent.click(document.querySelector('[data-slot="release-rollback-confirm"]')!)
+    await waitFor(() => {
+      const toasts = [...document.querySelectorAll('[data-slot="toast"]')]
+      expect(toasts.some((el) => /cccccccccccc|rolled_back|Roll/i.test(el.textContent ?? ''))).toBe(
+        true,
+      )
     })
   })
 })

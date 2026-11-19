@@ -130,11 +130,20 @@ export const en = {
   'release.approve.rejected': 'Approval refused: {detail}',
   'release.approve.shaMismatch': 'SHA does not match this release candidate.',
   'release.deploy': 'Deploy production',
+  'release.deploy.fast': 'Fast deploy',
+  'release.deploy.rebuild': 'Rebuild deploy',
+  'release.deploy.success': '{profile} dispatched for {sha} ({outcome}).',
+  'release.deploy.rejected': 'Deploy refused: {detail}',
+  'release.notes': 'Release notes',
+  'release.notes.empty': 'No release notes.',
+  'release.profile': 'Deploy profile',
   'release.rollback': 'Rollback',
   'release.rollback.title': 'Roll back production?',
   'release.rollback.description': 'Restores the previous release SHA. This cannot be undone from here.',
   'release.rollback.confirm': 'Roll back',
   'release.rollback.cancel': 'Keep current',
+  'release.rollback.success': 'Rolled back to {sha} ({outcome}).',
+  'release.rollback.rejected': 'Rollback refused: {detail}',
 } as const
 
 export type MessageKey = keyof typeof en

@@ -714,7 +714,7 @@ export const AppRoutes = memo(function AppRoutes() {
         <Route
           path="releases"
           element={
-            <Suspense fallback={<ScreenLoading />}>
+            <Suspense fallback={<ScreenLoading label="Loading releases…" />}>
               <ReleasesRoute />
             </Suspense>
           }

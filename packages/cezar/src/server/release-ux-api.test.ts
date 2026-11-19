@@ -160,4 +160,15 @@ describe('UX-602 release dashboard HTTP', () => {
     expect(body.candidate.approval?.approvedSha).toBe(SHA_A);
     expect(body.candidate.approval?.actorId).toBe('owner@test');
   });
+
+  it('GET /releases includes release notes on the candidate', async () => {
+    seedRc();
+    const response = await apiRequest(app, '/api/v1/releases');
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      candidates: Array<{ releaseNotes?: string }>;
+    };
+    expect(body.candidates[0]?.releaseNotes).toMatch(/# Release rc-ux-1/);
+    expect(body.candidates[0]?.releaseNotes).toMatch(/#7/);
+  });
 });

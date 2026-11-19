@@ -107,6 +107,7 @@ const releaseCandidateSchema = z
       })
       .passthrough(),
     rollbackPlan: z.string().max(8_000).optional(),
+    releaseNotes: z.string().max(64_000).optional(),
     approval: z
       .object({
         actorId: z.string().min(1).max(128),
@@ -127,6 +128,7 @@ const releaseCandidateSchema = z
         operationId: z.string().min(1).max(200),
         providerId: z.string().max(128).optional(),
         workflow: z.string().max(200).optional(),
+        profile: z.enum(['fast_deploy', 'rebuild_deploy']).optional(),
         at: z.string().min(1).max(64),
       })
       .passthrough()

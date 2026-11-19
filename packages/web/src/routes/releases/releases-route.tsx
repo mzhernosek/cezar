@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { PackageIcon, TriangleAlertIcon } from 'lucide-react'
 import { useId, useState } from 'react'
 
-import { approveRelease, rollbackRelease } from '@/api/client'
+import { approveRelease, deployRelease, rollbackRelease } from '@/api/client'
 import { queryKeys, useReleases } from '@/api/queries'
 import { useT } from '@/components/locale-provider'
 import { CenteredState } from '@/components/centered-state'
@@ -21,15 +21,26 @@ import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/toaster'
 import { PHONE_QUERY, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
-import type { ReleaseCandidate, ReleasesListResponse } from '@open-mercato/cezar-api-client'
+import type {
+  DeployProfile,
+  ReleaseCandidate,
+  ReleasesListResponse,
+} from '@open-mercato/cezar-api-client'
 
 /**
- * UX-602 — Release dashboard: responsive RC list, SHA-bound approval dialogs
- * (extra confirm copy on phone), keyboard-friendly controls, live CI statuses.
+ * UX-602 / REL-505 — Release dashboard: responsive RC list, SHA-bound
+ * approval, fast/rebuild deploy profiles, release notes, rollback result.
  */
 
 function shortSha(sha: string): string {
   return sha.length > 12 ? `${sha.slice(0, 12)}…` : sha
+}
+
+function profileLabel(
+  t: (key: string, vars?: Record<string, string | number | null | undefined>) => string,
+  profile: DeployProfile,
+): string {
+  return profile === 'fast_deploy' ? t('release.deploy.fast') : t('release.deploy.rebuild')
 }
 
 function IntegrationsPanel({ data }: { data: ReleasesListResponse['integrations'] }) {
@@ -59,14 +70,19 @@ function IntegrationsPanel({ data }: { data: ReleasesListResponse['integrations'
 function CandidateCard({
   candidate,
   onApprove,
+  onDeploy,
   onRollback,
+  deployPending,
 }: {
   candidate: ReleaseCandidate
   onApprove: (c: ReleaseCandidate) => void
+  onDeploy: (c: ReleaseCandidate, profile: DeployProfile) => void
   onRollback: (c: ReleaseCandidate) => void
+  deployPending: boolean
 }) {
   const t = useT()
   const canApprove = candidate.status === 'awaiting_approval'
+  const canDeploy = candidate.status === 'approved'
   const canRollback =
     candidate.status === 'deployed' ||
     candidate.status === 'failed' ||
@@ -85,6 +101,15 @@ function CandidateCard({
             {t('release.status')}: <span className="text-foreground">{candidate.status}</span>
             {' · '}
             {t('release.risk')}: <span className="text-foreground">{candidate.risk.level}</span>
+            {candidate.productionDeploy?.profile ? (
+              <>
+                {' · '}
+                {t('release.profile')}:{' '}
+                <span className="text-foreground" data-slot="release-deploy-profile">
+                  {candidate.productionDeploy.profile}
+                </span>
+              </>
+            ) : null}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -96,6 +121,27 @@ function CandidateCard({
             >
               {t('release.approve')}
             </Button>
+          ) : null}
+          {canDeploy ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                data-slot="release-deploy-fast"
+                disabled={deployPending}
+                onClick={() => onDeploy(candidate, 'fast_deploy')}
+              >
+                {t('release.deploy.fast')}
+              </Button>
+              <Button
+                type="button"
+                data-slot="release-deploy-rebuild"
+                disabled={deployPending}
+                onClick={() => onDeploy(candidate, 'rebuild_deploy')}
+              >
+                {t('release.deploy.rebuild')}
+              </Button>
+            </>
           ) : null}
           {canRollback ? (
             <Button
@@ -152,11 +198,27 @@ function CandidateCard({
         </div>
       </dl>
 
+      <section data-slot="release-notes" aria-label={t('release.notes')}>
+        <h3 className="text-label font-medium text-foreground">{t('release.notes')}</h3>
+        <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-muted/40 p-2 font-mono text-label text-foreground">
+          {candidate.releaseNotes?.trim() || t('release.notes.empty')}
+        </pre>
+      </section>
+
       {candidate.deploymentStatus ? (
         <p className="text-label text-muted-foreground" data-slot="release-deployment-status">
           {candidate.deploymentStatus.available
             ? `production · ${candidate.deploymentStatus.state} · ${shortSha(candidate.deploymentStatus.commitSha)}`
             : `production · unavailable · ${candidate.deploymentStatus.reason}`}
+        </p>
+      ) : null}
+
+      {candidate.rollback ? (
+        <p className="text-label text-muted-foreground" data-slot="release-rollback-result">
+          {t('release.rollback.success', {
+            sha: shortSha(candidate.rollback.deployedSha),
+            outcome: 'rolled_back',
+          })}
         </p>
       ) : null}
     </article>
@@ -180,9 +242,7 @@ export function ReleasesRoute() {
     mutationFn: (input: { id: string; confirmedSha: string }) =>
       approveRelease(input.id, { confirmedSha: input.confirmedSha }),
     onSuccess: (body) => {
-      toast(t('release.approve.success', { sha: shortSha(body.candidate.commitSha) }), {
-        tone: 'success',
-      })
+      toast(t('release.approve.success', { sha: shortSha(body.candidate.commitSha) }))
       setApproving(null)
       setConfirmedSha('')
       void invalidate()
@@ -197,14 +257,43 @@ export function ReleasesRoute() {
     },
   })
 
+  const deploy = useMutation({
+    mutationFn: (input: { id: string; profile: DeployProfile }) =>
+      deployRelease(input.id, { profile: input.profile }),
+    onSuccess: (body) => {
+      const profile = body.profile ?? body.candidate.productionDeploy?.profile ?? 'rebuild_deploy'
+      toast(
+        t('release.deploy.success', {
+          profile: profileLabel(t, profile),
+          sha: shortSha(body.candidate.commitSha),
+          outcome: body.outcome,
+        }),
+      )
+      void invalidate()
+    },
+    onError: (error: Error) => {
+      toast(t('release.deploy.rejected', { detail: error.message }), { tone: 'danger' })
+    },
+  })
+
   const rollback = useMutation({
     mutationFn: (id: string) => rollbackRelease(id, {}),
-    onSuccess: () => {
+    onSuccess: (body) => {
+      const sha =
+        body.candidate.rollback?.deployedSha ??
+        body.candidate.refs.previousReleaseSha ??
+        body.candidate.commitSha
+      toast(
+        t('release.rollback.success', {
+          sha: shortSha(sha),
+          outcome: body.outcome,
+        }),
+      )
       setRollingBack(null)
       void invalidate()
     },
     onError: (error: Error) => {
-      toast(error.message, { tone: 'danger' })
+      toast(t('release.rollback.rejected', { detail: error.message }), { tone: 'danger' })
     },
   })
 
@@ -261,7 +350,9 @@ export function ReleasesRoute() {
                     key={candidate.id}
                     candidate={candidate}
                     onApprove={openApprove}
+                    onDeploy={(c, profile) => deploy.mutate({ id: c.id, profile })}
                     onRollback={setRollingBack}
+                    deployPending={deploy.isPending}
                   />
                 ))}
               </div>

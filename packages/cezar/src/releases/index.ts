@@ -1,10 +1,11 @@
 /**
- * REL-501..504 — Release Candidate records, manual production approval
+ * REL-501..505 — Release Candidate records, manual production approval
  * (FR-503), privileged production CI dispatch, post-deploy verification and
- * rollback records (FR-504). Creation is gated by CI-402 staging readiness.
- * Approval binds identity, SHA, environment and expiry; staging evidence drift
- * or revoked checks clear the go-ahead. Deploy credentials stay on the
- * controller, never in agent envs.
+ * rollback records (FR-504), fast/rebuild deploy profiles and release notes
+ * (FR-505). Creation is gated by CI-402 staging readiness. Approval binds
+ * identity, SHA, environment and expiry; staging evidence drift or revoked
+ * checks clear the go-ahead. Deploy credentials stay on the controller, never
+ * in agent envs.
  */
 
 export {
@@ -46,7 +47,23 @@ export {
 } from './release-approval.ts';
 
 export {
+  DEPLOY_PROFILES,
+  DEFAULT_DEPLOY_PROFILE,
   DEFAULT_PRODUCTION_WORKFLOW,
+  isDeployProfile,
+  resolveDeployProfile,
+  listDeployProfiles,
+  type DeployProfile,
+  type DeployProfileConfig,
+} from './deploy-profiles.ts';
+
+export {
+  buildReleaseNotes,
+  buildReleaseNotesForCandidate,
+  type ReleaseNotesInput,
+} from './release-notes.ts';
+
+export {
   releaseDeployOperationId,
   dispatchProductionRelease,
   type ProductionDispatchBlockCode,

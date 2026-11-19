@@ -17,6 +17,8 @@ import {
 } from '../ci/staging.ts';
 import { ciShasMatch, normalizeCiSha } from '../ci/read-checks.ts';
 import type { SecurityRole } from '../security/roles.ts';
+import type { DeployProfile } from './deploy-profiles.ts';
+import { buildReleaseNotesForCandidate } from './release-notes.ts';
 
 const SHA_RE = /^[0-9a-f]{7,64}$/i;
 
@@ -99,7 +101,8 @@ export interface ReleaseApproval {
 
 /**
  * REL-503 — production CI dispatch recorded on the RC (one build per
- * operationId). Verification / rollback live in REL-504.
+ * operationId). Verification / rollback live in REL-504. REL-505 records
+ * which deploy profile drove the CI inputs.
  */
 export interface ReleaseProductionDeploy {
   buildId: string;
@@ -107,6 +110,8 @@ export interface ReleaseProductionDeploy {
   operationId: string;
   providerId?: string;
   workflow?: string;
+  /** REL-505 — fast_deploy | rebuild_deploy when known. */
+  profile?: DeployProfile;
   at: string;
 }
 
@@ -173,6 +178,8 @@ export interface ReleaseCandidate {
   prDiff: ReleasePrDiff;
   risk: ReleaseRiskReport;
   rollbackPlan?: string;
+  /** REL-505 — Markdown release notes derived from the PR list. */
+  releaseNotes?: string;
   approval?: ReleaseApproval;
   /** Set when the privileged controller dispatched production CI (REL-503). */
   productionDeploy?: ReleaseProductionDeploy;
@@ -328,6 +335,8 @@ export interface CreateReleaseCandidateInput {
   riskLevelOverride?: ReleaseRiskLevel;
   riskReasons?: readonly string[];
   rollbackPlan?: string;
+  /** Override auto-generated REL-505 notes; empty string skips notes. */
+  releaseNotes?: string;
   id?: string;
   now?: () => number;
 }
@@ -376,7 +385,13 @@ export function createReleaseCandidate(
     ? normalizeCiSha(input.refs.previousReleaseSha)
     : undefined;
 
-  const candidate: ReleaseCandidate = {
+  const risk = buildReleaseRiskReport({
+    pullRequests,
+    migrations,
+    levelOverride: input.riskLevelOverride,
+    extraReasons: input.riskReasons,
+  });
+  const draft: ReleaseCandidate = {
     schemaVersion: 1,
     id: input.id?.trim() || randomUUID(),
     projectId: input.projectId.trim() || 'default',
@@ -395,15 +410,21 @@ export function createReleaseCandidate(
     migrations,
     pullRequests,
     prDiff: diffNorm.diff,
-    risk: buildReleaseRiskReport({
-      pullRequests,
-      migrations,
-      levelOverride: input.riskLevelOverride,
-      extraReasons: input.riskReasons,
-    }),
+    risk,
     ...(input.rollbackPlan ? { rollbackPlan: input.rollbackPlan } : {}),
     createdAt: at,
     updatedAt: at,
+  };
+
+  const notesOverride = input.releaseNotes;
+  const releaseNotes =
+    notesOverride === undefined
+      ? buildReleaseNotesForCandidate(draft)
+      : notesOverride.trim() || undefined;
+
+  const candidate: ReleaseCandidate = {
+    ...draft,
+    ...(releaseNotes ? { releaseNotes } : {}),
   };
 
   return { ok: true, candidate };

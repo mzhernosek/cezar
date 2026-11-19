@@ -1,11 +1,11 @@
 /**
- * Release dashboard HTTP surface (UX-602 / FR-502..504).
+ * Release dashboard HTTP surface (UX-602 / FR-502..505).
  *
  * Project-scoped family mirrored under `/api/v1/p/:projectId/…`:
  *  - `GET /releases` — RC list + live CI capability report;
  *  - `GET /releases/:id` — one RC (+ optional deployment status);
  *  - `POST /releases/:id/approve` — SHA-bound production approval (REL-502);
- *  - `POST /releases/:id/deploy` — privileged production dispatch (REL-503);
+ *  - `POST /releases/:id/deploy` — privileged production dispatch (REL-503/505);
  *  - `POST /releases/:id/rollback` — controlled rollback (REL-504).
  *
  * Thin wrappers over the existing `releases/` modules. The CI provider is the
@@ -127,8 +127,27 @@ function toWireCandidate(
     },
     risk: candidate.risk,
     ...(candidate.rollbackPlan ? { rollbackPlan: candidate.rollbackPlan } : {}),
+    ...(candidate.releaseNotes ? { releaseNotes: candidate.releaseNotes } : {}),
     ...(candidate.approval ? { approval: candidate.approval } : {}),
-    ...(candidate.productionDeploy ? { productionDeploy: candidate.productionDeploy } : {}),
+    ...(candidate.productionDeploy
+      ? {
+          productionDeploy: {
+            buildId: candidate.productionDeploy.buildId,
+            commitSha: candidate.productionDeploy.commitSha,
+            operationId: candidate.productionDeploy.operationId,
+            at: candidate.productionDeploy.at,
+            ...(candidate.productionDeploy.providerId
+              ? { providerId: candidate.productionDeploy.providerId }
+              : {}),
+            ...(candidate.productionDeploy.workflow
+              ? { workflow: candidate.productionDeploy.workflow }
+              : {}),
+            ...(candidate.productionDeploy.profile
+              ? { profile: candidate.productionDeploy.profile }
+              : {}),
+          },
+        }
+      : {}),
     ...(candidate.productionVerification
       ? {
           productionVerification: {
@@ -207,6 +226,7 @@ function blockStatus(code: string): 400 | 403 | 409 {
     code === 'invalid_actor' ||
     code === 'invalid_sha' ||
     code === 'invalid_status' ||
+    code === 'invalid_profile' ||
     code === 'missing_target_sha'
   ) {
     return 400;
@@ -312,6 +332,7 @@ export function releaseRoutes(deps: ReleaseRoutesDeps = {}) {
           actorId: body.actorId?.trim() || defaultActor,
           role: 'owner',
           commitSha: candidate.commitSha,
+          ...(body.profile ? { profile: body.profile } : {}),
           hostEnv: process.env,
           dataDir: project.dataDir,
           env: {},
@@ -329,6 +350,7 @@ export function releaseRoutes(deps: ReleaseRoutesDeps = {}) {
             outcome: result.outcome,
             operationId: result.operationId,
             buildId: result.buildId,
+            ...(result.deploy.profile ? { profile: result.deploy.profile } : {}),
           }),
         );
       },

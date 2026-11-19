@@ -1,12 +1,13 @@
 import { z } from 'zod';
 
 /**
- * Release dashboard contract (UX-602 / FR-502..504).
+ * Release dashboard contract (UX-602 / FR-502..505).
  *
- * Wire shapes for Release Candidates, production approval, deploy/rollback and
- * the CI integration status the cockpit surfaces. The service modules own the
- * durable store; this package owns the HTTP boundary so the typed client and
- * the cockpit never invent a second schema.
+ * Wire shapes for Release Candidates, production approval, deploy/rollback,
+ * fast/rebuild profiles, release notes and the CI integration status the
+ * cockpit surfaces. The service modules own the durable store; this package
+ * owns the HTTP boundary so the typed client and the cockpit never invent a
+ * second schema.
  */
 
 export const releaseCandidateStatusSchema = z.enum([
@@ -31,6 +32,10 @@ export const releaseVerificationStateSchema = z.enum([
   'timed_out',
 ]);
 export type ReleaseVerificationState = z.infer<typeof releaseVerificationStateSchema>;
+
+/** REL-505 / FR-505 — controller CI profiles (never agent-executed). */
+export const deployProfileSchema = z.enum(['fast_deploy', 'rebuild_deploy']);
+export type DeployProfile = z.infer<typeof deployProfileSchema>;
 
 export const ciCheckStateSchema = z.enum([
   'queued',
@@ -103,6 +108,7 @@ const releaseProductionDeploySchema = z.object({
   operationId: z.string().min(1),
   providerId: z.string().optional(),
   workflow: z.string().optional(),
+  profile: deployProfileSchema.optional(),
   at: z.string().min(1),
 });
 
@@ -173,6 +179,8 @@ export const releaseCandidateSchema = z.object({
     hasBreakingMigrations: z.boolean(),
   }),
   rollbackPlan: z.string().optional(),
+  /** REL-505 — Markdown notes from the PR list. */
+  releaseNotes: z.string().optional(),
   approval: releaseApprovalSchema.optional(),
   productionDeploy: releaseProductionDeploySchema.optional(),
   productionVerification: releaseProductionVerificationSchema.optional(),
@@ -245,6 +253,8 @@ export type ReleaseApproveResponse = z.infer<typeof releaseApproveResponseSchema
 
 export const releaseDeployInputSchema = z.object({
   actorId: z.string().min(1).max(128).optional(),
+  /** REL-505 — defaults to rebuild_deploy on the server. */
+  profile: deployProfileSchema.optional(),
 });
 export type ReleaseDeployInput = z.infer<typeof releaseDeployInputSchema>;
 
@@ -253,6 +263,7 @@ export const releaseDeployResponseSchema = z.object({
   outcome: z.enum(['dispatched', 'replayed']),
   operationId: z.string().min(1),
   buildId: z.string().min(1),
+  profile: deployProfileSchema.optional(),
 });
 export type ReleaseDeployResponse = z.infer<typeof releaseDeployResponseSchema>;
 
