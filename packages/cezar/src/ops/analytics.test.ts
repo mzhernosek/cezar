@@ -181,6 +181,22 @@ describe('buildAnalyticsReport — multi-project aggregation', () => {
       total: 2,
       completeness: 'partial',
     });
+
+    // ROUTE-210 — accepted-only cost names its source and skips the failed spend.
+    expect(report.acceptedCosts?.source.kind).toBe('run-record');
+    expect(report.acceptedCosts?.accepted).toBe(3);
+    expect(report.acceptedCosts?.costUsd).toEqual({
+      value: 1.25 + 3,
+      reported: 2,
+      total: 3,
+      completeness: 'partial',
+    });
+    expect(report.acceptedCosts?.skips).toEqual(
+      expect.arrayContaining([
+        { reason: 'not_accepted', count: 1 },
+        { reason: 'missing_cost', count: 1 },
+      ]),
+    );
   });
 
   it('drops projects outside the resolved access scope before summing', () => {

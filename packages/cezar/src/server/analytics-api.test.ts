@@ -147,6 +147,16 @@ describe('OPS-803 analytics HTTP', () => {
       total: 3,
       completeness: 'partial',
     });
+    // ROUTE-210 — acceptedCosts explains source and skips unknown-cost accepted work.
+    expect(report.acceptedCosts?.source.kind).toBe('run-record');
+    expect(report.acceptedCosts?.accepted).toBe(3);
+    expect(report.acceptedCosts?.costUsd).toMatchObject({
+      value: 6.5,
+      reported: 2,
+      total: 3,
+      completeness: 'partial',
+    });
+    expect(report.acceptedCosts?.skips).toContainEqual({ reason: 'missing_cost', count: 1 });
 
     const denied = await app.request(
       '/api/v1/workspace/analytics/export?format=csv&projectId=not-allowed',

@@ -24,9 +24,10 @@ import {
 } from '@open-mercato/cezar-contract';
 
 import type { BackendCheck } from '../core/backend-detect.ts';
+import { projectAnalyticsTaskRow } from '../ops/analytics.ts';
 import { readRoutingDecisions } from '../routing/decision-journal.ts';
 import { buildCapabilityRegistry } from '../routing/capability-registry.ts';
-import { readStoredQuotaObservations } from '../routing/live-facts.ts';
+import { readOutcomeObservations, readStoredQuotaObservations } from '../routing/live-facts.ts';
 import {
   loadRoutingPolicyInput,
   resolveRoutingPolicy,
@@ -83,6 +84,11 @@ export function routingRoutes(deps: RoutingRoutesDeps) {
       const checks = await deps.probes();
       const registry = buildCapabilityRegistry(checks);
       const quota = await readStoredQuotaObservations(repoRoot, now);
+      // ROUTE-210 — same accepted-run outcomes the live queue reads, so simulate matches dequeue.
+      const project = c.get('project');
+      const { byBackend: outcomes } = readOutcomeObservations(
+        project.store.listRuns().map((r) => projectAnalyticsTaskRow(project.id, r)),
+      );
 
       const metadata = {
         ...(body.riskOverride ? { riskOverride: body.riskOverride } : {}),
@@ -108,6 +114,7 @@ export function routingRoutes(deps: RoutingRoutesDeps) {
         policy: loadRoutingPolicyInput({ repoRoot }),
         registry,
         quota,
+        outcomes,
         now,
       });
 

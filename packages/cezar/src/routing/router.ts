@@ -279,6 +279,17 @@ function explainChoice(
       SCORE_FACTORS.map((f) => `${f}=${weights[f]}`).join(', ') +
       `): ${SCORE_FACTORS.map((f) => factorText(f, winner.factors[f])).join(', ')}`,
   );
+  // ROUTE-210: when cost/reliability/latency came from accepted-run history, name the source.
+  if (candidate.observations) {
+    const measured = (['cost', 'reliability', 'latency'] as const).filter(
+      (f) => typeof candidate.observations?.[f] === 'number',
+    );
+    if (measured.length > 0) {
+      reasons.push(
+        `outcome metrics (${measured.join(', ')}) from accepted-run history — unmeasured factors stay neutral`,
+      );
+    }
+  }
   reasons.push(
     `ranked #1 of ${eligibleCount} eligible candidate(s); ties are broken by the backend/account/model key, never by input order`,
   );

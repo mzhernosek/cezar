@@ -119,6 +119,61 @@ export const analyticsExportQuerySchema = analyticsReportQuerySchema.extend({
 });
 export type AnalyticsExportQuery = z.infer<typeof analyticsExportQuerySchema>;
 
+/**
+ * ROUTE-210 — why an accepted-cost row was left out of the dollar sum.
+ * `duplicate_event` covers both a replayed eventId and a duplicated run projection.
+ */
+export const acceptedCostSkipReasonSchema = z.enum([
+  'not_accepted',
+  'missing_cost',
+  'archived',
+  'out_of_window',
+  'out_of_scope',
+  'duplicate_event',
+]);
+export type AcceptedCostSkipReason = z.infer<typeof acceptedCostSkipReasonSchema>;
+
+export const acceptedCostSkipSchema = z.object({
+  reason: acceptedCostSkipReasonSchema,
+  count: count,
+});
+export type AcceptedCostSkip = z.infer<typeof acceptedCostSkipSchema>;
+
+/**
+ * Where accepted dollars came from. Always `run-record` — summing NDJSON cost
+ * events is forbidden so a replay cannot invent a second charge.
+ */
+export const acceptedCostSourceSchema = z.object({
+  kind: z.literal('run-record'),
+  fields: z.array(z.enum(['run.costUsd', 'steps[].costUsd'])).min(1),
+  note: z.string().min(1).max(400),
+});
+export type AcceptedCostSource = z.infer<typeof acceptedCostSourceSchema>;
+
+export const acceptedCostBackendStatSchema = z.object({
+  backend: z.string().min(1).max(64),
+  model: z.string().min(1).max(128).optional(),
+  accepted: count,
+  costUsd: analyticsMetricSchema.optional(),
+});
+export type AcceptedCostBackendStat = z.infer<typeof acceptedCostBackendStatSchema>;
+
+/** Cost-of-accepted-task report (ROUTE-210): source + skips are always present. */
+export const acceptedCostReportSchema = z.object({
+  asOf: iso,
+  windowStart: iso.nullable(),
+  period: z.enum(['7d', '30d', 'all']),
+  scope: analyticsAccessScopeSchema,
+  visibility: dashboardCostVisibilitySchema,
+  /** Accepted tasks in the window (with or without a measured cost). */
+  accepted: count,
+  costUsd: analyticsMetricSchema.optional(),
+  byBackend: z.array(acceptedCostBackendStatSchema),
+  source: acceptedCostSourceSchema,
+  skips: z.array(acceptedCostSkipSchema),
+});
+export type AcceptedCostReport = z.infer<typeof acceptedCostReportSchema>;
+
 export const analyticsReportSchema = z.object({
   asOf: iso,
   windowStart: iso.nullable(),
@@ -130,6 +185,8 @@ export const analyticsReportSchema = z.object({
   reviewers: analyticsReviewerStatsSchema,
   costs: analyticsCostStatsSchema,
   projects: z.array(analyticsProjectStatSchema),
+  /** ROUTE-210 — accepted-only cost with named source and skips. */
+  acceptedCosts: acceptedCostReportSchema.optional(),
 });
 export type AnalyticsReport = z.infer<typeof analyticsReportSchema>;
 

@@ -1,6 +1,7 @@
 /**
  * OPS-801 — audit journal, structured diagnostics and side-effect recovery.
  * OPS-803 — task/reviewer/cost analytics and scoped export.
+ * ROUTE-210 — accepted-cost reports (source + skips) and outcome-metric helpers.
  * OPS-804 — VPS hardening / backup / restore / upgrade / vulnerability response.
  *
  * Pure helpers GIT-301+ / REL-503 and the VPS ops guide share. No HTTP surface
@@ -67,6 +68,16 @@ export {
   type ResolveAnalyticsScopeInput,
   type ResolveAnalyticsScopeResult,
 } from './analytics.ts';
+
+export {
+  acceptedCostEventId,
+  acceptedCostRunKey,
+  buildAcceptedCostReport,
+  foldAcceptedCostEvents,
+  type AcceptedCostEvent,
+  type BuildAcceptedCostReportInput,
+  type FoldAcceptedCostEventsResult,
+} from './accepted-cost.ts';
 
 export {
   analyticsReportToCsvRows,

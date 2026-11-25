@@ -191,6 +191,49 @@ export function analyticsReportToCsvRows(report: AnalyticsReport): CsvRow[] {
       );
     }
   }
+
+  // ROUTE-210 — accepted-cost source, skips and dollars (same allowlist discipline).
+  const accepted = report.acceptedCosts;
+  if (accepted) {
+    pushMetric(rows, 'acceptedCosts', 'accepted', accepted.accepted);
+    pushMetric(rows, 'acceptedCosts', 'source', null, undefined, undefined, undefined, {
+      projectId: accepted.source.kind,
+      backend: accepted.source.fields.join('|'),
+      model: accepted.source.note,
+    });
+    if (accepted.costUsd) {
+      pushMetric(
+        rows,
+        'acceptedCosts',
+        'costUsd',
+        accepted.costUsd.value,
+        accepted.costUsd.reported,
+        accepted.costUsd.total,
+        accepted.costUsd.completeness,
+      );
+    }
+    for (const skip of accepted.skips) {
+      pushMetric(rows, 'acceptedCosts', `skip.${skip.reason}`, skip.count);
+    }
+    for (const backend of accepted.byBackend) {
+      pushMetric(rows, 'acceptedCosts.backend', 'accepted', backend.accepted, undefined, undefined, undefined, {
+        backend: backend.backend,
+        model: backend.model ?? '',
+      });
+      if (backend.costUsd) {
+        pushMetric(
+          rows,
+          'acceptedCosts.backend',
+          'costUsd',
+          backend.costUsd.value,
+          backend.costUsd.reported,
+          backend.costUsd.total,
+          backend.costUsd.completeness,
+          { backend: backend.backend, model: backend.model ?? '' },
+        );
+      }
+    }
+  }
   return rows;
 }
 

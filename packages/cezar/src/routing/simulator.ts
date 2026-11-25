@@ -21,7 +21,12 @@ import type { RoutingSimulation } from '@open-mercato/cezar-contract';
 import type { RunnerId } from '../core/agent-runner.ts';
 import { capabilitySignal, type BackendCapabilities } from './capability-registry.ts';
 import { resolveRoutingPolicy, type RoutingPolicyInput, type RoutingStrategy } from './policy.ts';
-import { routeTask, ROUTER_POLICY_VERSION, type RouterCandidate } from './router.ts';
+import {
+  routeTask,
+  ROUTER_POLICY_VERSION,
+  type RouterCandidate,
+  type RouterCandidateObservations,
+} from './router.ts';
 import { classifyTaskByRules, type TaskClassification } from './task-classifier.ts';
 import type { QuotaObservation } from './quota-observations.ts';
 
@@ -52,6 +57,11 @@ export interface RoutingSimulationInput {
   registry: readonly BackendCapabilities[];
   /** Quota readings per backend (ROUTE-207). Absent = no evidence at all, never a guess. */
   quota?: Partial<Record<RunnerId, QuotaObservation>>;
+  /**
+   * Outcome observations per backend (ROUTE-210). Absent = every cost/reliability/
+   * latency factor stays neutral — never a guessed rank.
+   */
+  outcomes?: Partial<Record<RunnerId, RouterCandidateObservations>>;
   /** Injected clock — the reset checks and the record's `decidedAt`. */
   now?: number;
 }
@@ -101,6 +111,9 @@ export function simulateRouting(input: RoutingSimulationInput): RoutingSimulatio
     backend: entry.backend,
     capabilities: entry,
     ...(input.quota?.[entry.backend] ? { quota: input.quota[entry.backend] } : {}),
+    ...(input.outcomes?.[entry.backend]
+      ? { observations: input.outcomes[entry.backend] }
+      : {}),
   }));
 
   const outcome = routeTask({

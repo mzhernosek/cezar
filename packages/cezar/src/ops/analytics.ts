@@ -1,5 +1,7 @@
 /**
  * OPS-803 — task / reviewer / cost analytics aggregation.
+ * ROUTE-210 — attaches the accepted-cost report (source + skips) to the same
+ * scoped cohort so a replay cannot invent a second charge.
  *
  * Pure over its inputs: callers feed allowlisted task and review rows from the
  * projects the requester may see. Unknown costs stay `null` with
@@ -22,6 +24,7 @@ import type {
   DashboardCoverage,
   DashboardCostVisibility,
 } from '@open-mercato/cezar-contract';
+import { buildAcceptedCostReport } from './accepted-cost.ts';
 
 const FINDING_SEVERITIES: readonly AnalyticsFindingSeverity[] = [
   'blocker',
@@ -344,23 +347,36 @@ export function buildAnalyticsReport(input: BuildAnalyticsReportInput): Analytic
       allowed.has(row.projectId) && inWindow(row.completedAt ?? undefined, start, end),
   );
 
+  const scope = {
+    allowedProjectIds: [...input.scope.allowedProjectIds],
+    ...(input.scope.requestedProjectId
+      ? { requestedProjectId: input.scope.requestedProjectId }
+      : {}),
+    deniedProjectIds: [...(input.scope.deniedProjectIds ?? [])],
+  };
+
   return {
     asOf: new Date(at).toISOString(),
     windowStart: start === null ? null : new Date(start).toISOString(),
     period: input.query.period,
-    scope: {
-      allowedProjectIds: [...input.scope.allowedProjectIds],
-      ...(input.scope.requestedProjectId
-        ? { requestedProjectId: input.scope.requestedProjectId }
-        : {}),
-      deniedProjectIds: [...(input.scope.deniedProjectIds ?? [])],
-    },
+    scope,
     visibility: { ...input.visibility },
     coverage: filterCoverage(input.coverage, input.projectIds),
     tasks: buildTaskStats(tasks, input.visibility),
     reviewers: buildReviewerStats(reviews),
     costs: buildCostStats(tasks, input.visibility),
     projects: buildProjectStats(tasks, reviews, input.visibility),
+    // ROUTE-210: accepted-only dollars with named source/skips; reads the full
+    // task projection (not the already-windowed `tasks`) so out_of_window skips
+    // stay visible. Dedupes by run id inside the helper.
+    acceptedCosts: buildAcceptedCostReport({
+      tasks: input.tasks.filter((row) => allowed.has(row.projectId)),
+      query: input.query,
+      visibility: input.visibility,
+      scope,
+      projectIds: input.projectIds,
+      at,
+    }),
   };
 }
 

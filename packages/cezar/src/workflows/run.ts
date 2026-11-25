@@ -191,7 +191,7 @@ import {
   sumCommittedSpendUsd,
 } from '../routing/budget-policy.ts';
 import { appendRoutingDecision } from '../routing/decision-journal.ts';
-import { readStoredQuotaObservations } from '../routing/live-facts.ts';
+import { readOutcomeObservations, readStoredQuotaObservations } from '../routing/live-facts.ts';
 import {
   loadRoutingBudgets,
   loadRoutingConcurrency,
@@ -200,6 +200,7 @@ import {
 } from '../routing/policy.ts';
 import { routeTask, type RouterCandidate } from '../routing/router.ts';
 import { classifyTaskByRules } from '../routing/task-classifier.ts';
+import { projectAnalyticsTaskRow } from '../ops/analytics.ts';
 import { SecretStore } from '../workspace/secrets.ts';
 import { loadWorkspaceConfig, PROJECT_ID_RE } from '../workspace/config.ts';
 import type { ProviderId } from '../core/provider-auth.ts';
@@ -2687,11 +2688,15 @@ export class RunManager {
     if (auto.length === 0) return;
 
     // The live facts, once per sweep: the CLI probe (the server's warm health cache in
-    // production), the registry built from it, and the quota readings already stored here.
+    // production), the registry built from it, the quota readings already stored here,
+    // and ROUTE-210 outcome metrics from this project's accepted/failed runs.
     const now = Date.now();
     const checks = await this.routingProbes().catch(() => [] as readonly BackendCheck[]);
     const registry = buildCapabilityRegistry(checks);
     const quota = await readStoredQuotaObservations(this.repoRoot, now);
+    const { byBackend: outcomes } = readOutcomeObservations(
+      this.store.listRuns().map((r) => projectAnalyticsTaskRow(this.projectId ?? 'default', r)),
+    );
 
     for (const { id, task, metadata, resolution } of auto) {
       // Re-read both: the run may have left the queue while the probe was in flight.
@@ -2709,6 +2714,7 @@ export class RunManager {
         backend: entry.backend,
         capabilities: entry,
         ...(quota[entry.backend] ? { quota: quota[entry.backend] } : {}),
+        ...(outcomes[entry.backend] ? { observations: outcomes[entry.backend] } : {}),
       }));
       const outcome = routeTask({ taskId: id, resolution, classification, candidates, now });
       if (outcome.status === 'passthrough') continue;
