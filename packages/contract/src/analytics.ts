@@ -72,6 +72,14 @@ export const analyticsReviewerStatsSchema = z.object({
   findingsBySeverity: z.record(analyticsFindingSeveritySchema, count),
   /** Reviews that carried no usable completedAt — labelled, not invented. */
   untimedReviews: count,
+  /**
+   * GIT-308 quality counters (optional on old journal rows → default 0).
+   * Counts only — never finding prose.
+   */
+  duplicatesCollapsed: count.default(0),
+  matchedPrevious: count.default(0),
+  newlyOpenedBlockers: count.default(0),
+  resolvedFindings: count.default(0),
 });
 export type AnalyticsReviewerStats = z.infer<typeof analyticsReviewerStatsSchema>;
 

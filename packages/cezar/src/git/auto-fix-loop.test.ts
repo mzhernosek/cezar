@@ -188,6 +188,8 @@ describe('re-review of new SHA', () => {
     expect(pushed.state.pendingReReviewSha).toBe(SHA_B);
     expect(pushed.state.headSha).toBe(SHA_B);
     expect(pushed.aiReview).toBeNull();
+    // GIT-308 — readiness cleared, but prior findings stay for resolution.
+    expect(pushed.previousFindingsForResolution).toEqual(priorReview.findings);
     expect(pushed.ciRecord).toBeNull();
 
     const decision = evaluateAutoFixDecision({

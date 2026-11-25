@@ -14,6 +14,7 @@ import { exportAnalyticsReport } from './analytics-export.ts';
 import {
   appendReviewAnalyticsSummary,
   readReviewAnalyticsSummaries,
+  reviewSummariesToAnalyticsRows,
   summarizeAiReviewForAnalytics,
 } from './review-analytics-journal.ts';
 import { buildAiReviewRecord, type AiReviewFinding } from '../git/ai-review.ts';
@@ -166,6 +167,10 @@ describe('buildAnalyticsReport — multi-project aggregation', () => {
     expect(report.reviewers.sameModel).toBe(1);
     expect(report.reviewers.openBlockers).toBe(1);
     expect(report.reviewers.findingsBySeverity.high).toBe(2);
+    // GIT-308 — pre-308 rows without quality counters stay at 0.
+    expect(report.reviewers.duplicatesCollapsed).toBe(0);
+    expect(report.reviewers.newlyOpenedBlockers).toBe(0);
+    expect(report.reviewers.resolvedFindings).toBe(0);
     expect(report.projects.map((p) => p.projectId)).toEqual(['alpha', 'beta', 'gamma']);
 
     // Unknown cost on a2 → partial fleet metric; value is only reported USD.
@@ -366,5 +371,64 @@ describe('review analytics journal', () => {
     expect(rows[0]?.openBlockers).toBe(1);
     expect(rows[0]?.findingsBySeverity.high).toBe(1);
     expect(rows[0]?.independent).toBe(true);
+  });
+
+  it('projects GIT-308 quality counters into the summary and aggregate', () => {
+    dataDir = mkdtempSync(join(tmpdir(), 'cez-review-quality-'));
+    const finding: AiReviewFinding = {
+      severity: 'blocker',
+      path: 'src/a.ts',
+      finding: 'Auth hole',
+      evidence: 'unauthenticated route',
+      confidence: 0.95,
+      status: 'open',
+    };
+    const built = buildAiReviewRecord({
+      headSha: 'abc1234deadbeef',
+      findings: [finding],
+      author: { runner: 'claude', model: 'opus' },
+      reviewer: { runner: 'codex', model: 'gpt-5', accountId: 'rev' },
+      knownPaths: ['src/a.ts'],
+      reviewEvidence: 'transcript-q',
+      completedAt: '2026-11-24T13:00:00.000Z',
+    });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    built.review.quality = {
+      duplicatesCollapsed: 2,
+      matchedPrevious: 1,
+      newlyOpened: 1,
+      newlyOpenedBlockers: 1,
+      resolvedThisPass: 3,
+      openBlockersAfter: 1,
+    };
+    const summary = summarizeAiReviewForAnalytics({
+      projectId: 'alpha',
+      taskId: 't1',
+      review: built.review,
+    });
+    expect(summary.duplicatesCollapsed).toBe(2);
+    expect(summary.newlyOpenedBlockers).toBe(1);
+    expect(summary.resolvedFindings).toBe(3);
+    expect(appendReviewAnalyticsSummary(dataDir, summary)).toBe(true);
+
+    const scope = resolveAnalyticsScope({ allowedProjectIds: ['alpha'] });
+    expect(scope.ok).toBe(true);
+    if (!scope.ok) return;
+    const rows = reviewSummariesToAnalyticsRows(readReviewAnalyticsSummaries(dataDir));
+    const report = buildAnalyticsReport({
+      tasks: [],
+      reviews: rows,
+      coverage: { projects: [{ projectId: 'alpha', state: 'complete', omittedRuns: 0 }] },
+      query: { period: 'all', tzOffsetMinutes: 0 },
+      visibility,
+      scope: scope.scope,
+      projectIds: scope.projectIds,
+      at: AT,
+    });
+    expect(report.reviewers.duplicatesCollapsed).toBe(2);
+    expect(report.reviewers.matchedPrevious).toBe(1);
+    expect(report.reviewers.newlyOpenedBlockers).toBe(1);
+    expect(report.reviewers.resolvedFindings).toBe(3);
   });
 });

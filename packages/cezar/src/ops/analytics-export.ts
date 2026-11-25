@@ -130,6 +130,10 @@ export function analyticsReportToCsvRows(report: AnalyticsReport): CsvRow[] {
   pushMetric(rows, 'reviewers', 'sameModel', reviewers.sameModel);
   pushMetric(rows, 'reviewers', 'openBlockers', reviewers.openBlockers);
   pushMetric(rows, 'reviewers', 'untimedReviews', reviewers.untimedReviews);
+  pushMetric(rows, 'reviewers', 'duplicatesCollapsed', reviewers.duplicatesCollapsed);
+  pushMetric(rows, 'reviewers', 'matchedPrevious', reviewers.matchedPrevious);
+  pushMetric(rows, 'reviewers', 'newlyOpenedBlockers', reviewers.newlyOpenedBlockers);
+  pushMetric(rows, 'reviewers', 'resolvedFindings', reviewers.resolvedFindings);
   for (const [severity, count] of Object.entries(reviewers.findingsBySeverity)) {
     pushMetric(rows, 'reviewers', `findings.${severity}`, count);
   }

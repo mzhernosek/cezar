@@ -30,6 +30,11 @@ export const reviewAnalyticsSummarySchema = z
     completedAt: z.string().min(1).max(64).optional(),
     openBlockers: z.number().int().nonnegative(),
     findingsBySeverity: z.record(findingSeveritySchema, z.number().int().nonnegative()),
+    /** GIT-308 — optional on pre-308 lines; default 0 when absent. */
+    duplicatesCollapsed: z.number().int().nonnegative().optional(),
+    matchedPrevious: z.number().int().nonnegative().optional(),
+    newlyOpenedBlockers: z.number().int().nonnegative().optional(),
+    resolvedFindings: z.number().int().nonnegative().optional(),
   })
   .passthrough();
 export type ReviewAnalyticsSummary = z.infer<typeof reviewAnalyticsSummarySchema>;
@@ -61,6 +66,7 @@ export function summarizeAiReviewForAnalytics(input: {
       openBlockers += 1;
     }
   }
+  const quality = input.review.quality;
   return {
     schemaVersion: 1,
     projectId: input.projectId,
@@ -71,6 +77,14 @@ export function summarizeAiReviewForAnalytics(input: {
     ...(input.review.completedAt ? { completedAt: input.review.completedAt } : {}),
     openBlockers,
     findingsBySeverity,
+    ...(quality
+      ? {
+          duplicatesCollapsed: quality.duplicatesCollapsed,
+          matchedPrevious: quality.matchedPrevious,
+          newlyOpenedBlockers: quality.newlyOpenedBlockers,
+          resolvedFindings: quality.resolvedThisPass,
+        }
+      : {}),
   };
 }
 
@@ -140,5 +154,9 @@ export function reviewSummariesToAnalyticsRows(
     ...(summary.completedAt ? { completedAt: summary.completedAt } : {}),
     openBlockers: summary.openBlockers,
     findingsBySeverity: { ...summary.findingsBySeverity },
+    duplicatesCollapsed: summary.duplicatesCollapsed ?? 0,
+    matchedPrevious: summary.matchedPrevious ?? 0,
+    newlyOpenedBlockers: summary.newlyOpenedBlockers ?? 0,
+    resolvedFindings: summary.resolvedFindings ?? 0,
   }));
 }

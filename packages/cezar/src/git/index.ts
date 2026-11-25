@@ -1,8 +1,9 @@
 /**
- * GIT-301 / GIT-302 / GIT-303 / GIT-304 / GIT-305 / GIT-306 / GIT-307 — feature
- * branch naming, safe push, idempotent draft PR, independent AI review, CI
- * check aggregation, the bounded auto-fix / re-review loop, opt-in auto-merge
- * to the integration branch, and conflict reconciliation / resync with retest.
+ * GIT-301 / GIT-302 / GIT-303 / GIT-304 / GIT-305 / GIT-306 / GIT-307 / GIT-308 —
+ * feature branch naming, safe push, idempotent draft PR, independent AI review,
+ * CI check aggregation, the bounded auto-fix / re-review loop, opt-in
+ * auto-merge to the integration branch, conflict reconciliation / resync with
+ * retest, and duplicate-finding resolution with reviewer quality metrics.
  *
  * Builds on SEC-701 (`evaluatePush` / `evaluatePrBase` / `evaluateMergeTarget`),
  * OPS-801 (side-effect ledger) and CI-401 (provider read seam). Draft PRs
@@ -12,6 +13,7 @@
  * attempt cap (FR-403). Auto-merge is default OFF and fail-closed (FR-404).
  * Base drift merges into the feature branch without force push; critical-path
  * conflicts escalate to a human and a new tip must be re-verified (FR-305).
+ * Re-analysis collapses duplicate findings and never hides a new blocker.
  */
 
 export {
@@ -66,10 +68,23 @@ export {
   type AiReviewFinding,
   type ReviewAgentIdentity,
   type ReviewIndependence,
+  type ReviewerQualitySnapshot,
   type AiReviewRecord,
   type AiReviewReadiness,
   type ValidateFindingResult,
 } from './ai-review.ts';
+
+export {
+  findingFingerprint,
+  dedupeFindingsWithinPass,
+  resolveReReviewFindings,
+  emptyResolutionMetrics,
+  findingSeverityRank,
+  qualitySnapshotFromMetrics,
+  buildResolvedAiReviewRecord,
+  type FindingResolutionMetrics,
+  type ResolveReReviewFindingsResult,
+} from './finding-resolution.ts';
 
 export {
   mergeCiChecksByName,

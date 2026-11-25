@@ -13,6 +13,7 @@
 import {
   invalidateAiReviewOnShaChange,
   reviewShasMatch,
+  type AiReviewFinding,
   type AiReviewRecord,
 } from './ai-review.ts';
 import {
@@ -510,6 +511,11 @@ export function completeAutoFixPush(input: {
       reReviewSha: string;
       /** Always null when the tip moved — callers must drop stored readiness. */
       aiReview: AiReviewRecord | null;
+      /**
+       * Prior findings retained for GIT-308 resolution even though readiness
+       * was cleared. Feed into `buildResolvedAiReviewRecord` on the next pass.
+       */
+      previousFindingsForResolution: AiReviewFinding[];
       ciRecord: CiCheckRecord | null;
     }
   | { ok: false; reason: string } {
@@ -547,7 +553,12 @@ export function completeAutoFixPush(input: {
     ok: true,
     state: next,
     reReviewSha: newHeadSha,
+    // Readiness is cleared for the new tip; callers keep prior findings for
+    // GIT-308 `buildResolvedAiReviewRecord` so re-analysis can dedupe.
     aiReview: invalidateAiReviewOnShaChange(input.previousAiReview, newHeadSha),
+    previousFindingsForResolution: input.previousAiReview?.findings
+      ? [...input.previousAiReview.findings]
+      : [],
     ciRecord: invalidateCiChecksOnShaChange(input.previousCiRecord, newHeadSha),
   };
 }

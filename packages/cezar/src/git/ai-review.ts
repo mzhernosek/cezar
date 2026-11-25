@@ -55,6 +55,19 @@ export type ReviewIndependence =
       reasons: string[];
     };
 
+/**
+ * GIT-308 allowlisted quality counters on a review record. Counts only —
+ * never finding prose (safe for OPS-803 journal projection).
+ */
+export interface ReviewerQualitySnapshot {
+  duplicatesCollapsed: number;
+  matchedPrevious: number;
+  newlyOpened: number;
+  newlyOpenedBlockers: number;
+  resolvedThisPass: number;
+  openBlockersAfter: number;
+}
+
 export interface AiReviewRecord {
   headSha: string;
   findings: AiReviewFinding[];
@@ -64,6 +77,8 @@ export interface AiReviewRecord {
   /** Non-empty proof the review ran (summary, transcript id, artifact path…). */
   reviewEvidence: string;
   completedAt?: string;
+  /** Present when GIT-308 resolution ran for this pass (optional for old records). */
+  quality?: ReviewerQualitySnapshot;
 }
 
 export type AiReviewReadiness =

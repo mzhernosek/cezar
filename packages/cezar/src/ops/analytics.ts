@@ -57,7 +57,7 @@ export type AnalyticsTaskRow = {
   accepted: boolean;
 };
 
-/** Allowlisted review summary — counts and identities only (GIT-303). */
+/** Allowlisted review summary — counts and identities only (GIT-303 / GIT-308). */
 export type AnalyticsReviewRow = {
   projectId: string;
   taskId: string;
@@ -67,6 +67,11 @@ export type AnalyticsReviewRow = {
   completedAt?: string;
   openBlockers: number;
   findingsBySeverity: Partial<Record<AnalyticsFindingSeverity, number>>;
+  /** GIT-308 quality counters — absent on pre-308 rows → treated as 0. */
+  duplicatesCollapsed?: number;
+  matchedPrevious?: number;
+  newlyOpenedBlockers?: number;
+  resolvedFindings?: number;
 };
 
 export type AnalyticsVisibility = DashboardCostVisibility;
@@ -236,8 +241,16 @@ function buildReviewerStats(rows: AnalyticsReviewRow[]): AnalyticsReviewerStats 
   const findingsBySeverity = emptyFindings();
   let openBlockers = 0;
   let untimedReviews = 0;
+  let duplicatesCollapsed = 0;
+  let matchedPrevious = 0;
+  let newlyOpenedBlockers = 0;
+  let resolvedFindings = 0;
   for (const row of rows) {
     openBlockers += Math.max(0, row.openBlockers);
+    duplicatesCollapsed += Math.max(0, row.duplicatesCollapsed ?? 0);
+    matchedPrevious += Math.max(0, row.matchedPrevious ?? 0);
+    newlyOpenedBlockers += Math.max(0, row.newlyOpenedBlockers ?? 0);
+    resolvedFindings += Math.max(0, row.resolvedFindings ?? 0);
     if (!row.completedAt || !Number.isFinite(Date.parse(row.completedAt))) untimedReviews++;
     for (const severity of FINDING_SEVERITIES) {
       findingsBySeverity[severity] += Math.max(0, row.findingsBySeverity[severity] ?? 0);
@@ -250,6 +263,10 @@ function buildReviewerStats(rows: AnalyticsReviewRow[]): AnalyticsReviewerStats 
     openBlockers,
     findingsBySeverity,
     untimedReviews,
+    duplicatesCollapsed,
+    matchedPrevious,
+    newlyOpenedBlockers,
+    resolvedFindings,
   };
 }
 
