@@ -6,10 +6,11 @@
  * Absent a usable measurement the factor stays unset so `routeTask` scores
  * NEUTRAL — never an invented rank (same ethos as ROUTE-207).
  *
- * This is NOT the learned recommender (ROUTE-211): the arithmetic is fixed,
- * versioned by `OUTCOME_METRICS_VERSION`, and explainable via `skips` /
- * `samples`. Pure over its input; the clock is only needed if a caller wants
- * a window, and that window is applied by the caller before the rows arrive.
+ * Cohort metrics only — the opt-in risk-class Laplace recommender lives in
+ * `learned-recommender.ts` (ROUTE-211). Arithmetic here is fixed, versioned by
+ * `OUTCOME_METRICS_VERSION`, and explainable via `skips` / `samples`. Pure over
+ * its input; the clock is only needed if a caller wants a window, and that
+ * window is applied by the caller before the rows arrive.
  */
 
 import type { RunnerId } from '../core/agent-runner.ts';

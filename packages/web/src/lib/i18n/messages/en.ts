@@ -84,6 +84,13 @@ export const en = {
   'routing.settings.paidOverage': 'Allow paid overage',
   'routing.settings.paidOverageHint':
     'Off by default. When on, a hard USD ceiling may be exceeded (explicit paid path). Concurrent children still cannot carve more than the parent reserved.',
+  'routing.settings.recommender': 'Learned recommendations',
+  'routing.settings.recommenderHint':
+    'Off by default. When on, Auto soft-blends Laplace success rates from past accepted/failed runs for the task’s risk class. Deny/allow still filter first. CEZ_ROUTING_LEARNED=0 hard-offs; =1 enables from the environment.',
+  'routing.settings.env.learnedOff':
+    'CEZ_ROUTING_LEARNED=0 is set — learned recommendations are hard-off for this process.',
+  'routing.settings.env.learnedOn':
+    'CEZ_ROUTING_LEARNED=1 is set — learned recommendations are enabled from the environment.',
   'routing.settings.effective': 'Effective now',
   'routing.settings.effective.auto': 'Auto · {strategy}',
   'routing.settings.effective.off': 'Off',

@@ -92,6 +92,13 @@ export const ru: MessageCatalog = {
   'routing.settings.paidOverage': 'Разрешить платный overage',
   'routing.settings.paidOverageHint':
     'По умолчанию выкл. Когда вкл., hard USD-потолок можно превысить (явный платный путь). Конкурентные дети по-прежнему не могут вырезать больше, чем зарезервировал родитель.',
+  'routing.settings.recommender': 'Обучаемые рекомендации',
+  'routing.settings.recommenderHint':
+    'По умолчанию выкл. Когда вкл., Auto мягко учитывает Laplace-оценки успеха по прошлым accepted/failed запускам для класса риска задачи. Deny/allow по-прежнему фильтруют раньше скоринга. CEZ_ROUTING_LEARNED=0 — жёсткое выкл.; =1 включает из окружения.',
+  'routing.settings.env.learnedOff':
+    'Задано CEZ_ROUTING_LEARNED=0 — обучаемые рекомендации жёстко выключены для этого процесса.',
+  'routing.settings.env.learnedOn':
+    'Задано CEZ_ROUTING_LEARNED=1 — обучаемые рекомендации включены из окружения.',
   'routing.settings.effective': 'Сейчас действует',
   'routing.settings.effective.auto': 'Auto · {strategy}',
   'routing.settings.effective.off': 'Выкл.',

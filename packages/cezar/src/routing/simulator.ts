@@ -27,6 +27,7 @@ import {
   type RouterCandidate,
   type RouterCandidateObservations,
 } from './router.ts';
+import { mergeCandidateObservations } from './live-facts.ts';
 import { classifyTaskByRules, type TaskClassification } from './task-classifier.ts';
 import type { QuotaObservation } from './quota-observations.ts';
 
@@ -62,6 +63,15 @@ export interface RoutingSimulationInput {
    * latency factor stays neutral — never a guessed rank.
    */
   outcomes?: Partial<Record<RunnerId, RouterCandidateObservations>>;
+  /**
+   * ROUTE-211 — learned preference scores (0..1) per backend for the task's risk
+   * class. Absent = no soft blend. Deny/allow still filter before scoring.
+   */
+  learned?: Partial<Record<RunnerId, number>>;
+  /** Policy denylist — applied before any score, including learned. */
+  deny?: readonly RunnerId[];
+  /** Policy allowlist — when set, only these backends may be chosen. */
+  allow?: readonly RunnerId[];
   /** Injected clock — the reset checks and the record's `decidedAt`. */
   now?: number;
 }
@@ -107,20 +117,26 @@ export function simulateRouting(input: RoutingSimulationInput): RoutingSimulatio
     },
   });
 
-  const candidates: RouterCandidate[] = input.registry.map((entry) => ({
-    backend: entry.backend,
-    capabilities: entry,
-    ...(input.quota?.[entry.backend] ? { quota: input.quota[entry.backend] } : {}),
-    ...(input.outcomes?.[entry.backend]
-      ? { observations: input.outcomes[entry.backend] }
-      : {}),
-  }));
+  const candidates: RouterCandidate[] = input.registry.map((entry) => {
+    const observations = mergeCandidateObservations(
+      input.outcomes?.[entry.backend],
+      input.learned?.[entry.backend],
+    );
+    return {
+      backend: entry.backend,
+      capabilities: entry,
+      ...(input.quota?.[entry.backend] ? { quota: input.quota[entry.backend] } : {}),
+      ...(observations ? { observations } : {}),
+    };
+  });
 
   const outcome = routeTask({
     taskId: input.taskId,
     resolution,
     classification,
     candidates,
+    ...(input.deny ? { deny: input.deny } : {}),
+    ...(input.allow ? { allow: input.allow } : {}),
     now,
   });
 

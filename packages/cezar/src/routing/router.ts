@@ -87,11 +87,23 @@ export type ExcludedCandidate = z.infer<typeof excludedCandidateSchema>;
 export { routingDecisionSchema };
 export type { RoutingDecision };
 
+/**
+ * Soft blend of an opt-in learned preference (ROUTE-211) into the strategy score.
+ * Only applied when `observations.learned` is attached — absent keeps today's ranking.
+ */
+export const LEARNED_SCORE_BLEND = 0.3;
+
 /** Optional measured factors: 0..1, higher is better; absent = neutral. */
 export interface RouterCandidateObservations {
   cost?: number;
   reliability?: number;
   latency?: number;
+  /**
+   * ROUTE-211 — Laplace preference for this backend under the task's risk class.
+   * Soft-blended into the final score after strategy weights; never consulted for
+   * eligibility (deny/allow still filter first).
+   */
+  learned?: number;
 }
 
 export interface RouterCandidate {
@@ -186,7 +198,15 @@ function scoreCandidate(candidate: RouterCandidate, weights: Record<ScoreFactor,
     total += weights[factor];
   }
   // A zero-weight policy scores everyone neutral — factors stay recorded, ranks do not pretend.
-  return { candidate, score: round6(total > 0 ? weighted / total : NEUTRAL_FACTOR), factors };
+  let score = round6(total > 0 ? weighted / total : NEUTRAL_FACTOR);
+  // ROUTE-211: soft-blend an attached learned preference. Eligibility already ran —
+  // a denied backend never reaches here, regardless of this number.
+  const learned = candidate.observations?.learned;
+  if (typeof learned === 'number' && Number.isFinite(learned)) {
+    const blend = LEARNED_SCORE_BLEND;
+    score = round6(score * (1 - blend) + clamp01(learned) * blend);
+  }
+  return { candidate, score, factors };
 }
 
 /** The candidate's identity — the ONLY tie-break input, so array order never matters. */
@@ -289,6 +309,12 @@ function explainChoice(
         `outcome metrics (${measured.join(', ')}) from accepted-run history — unmeasured factors stay neutral`,
       );
     }
+  }
+  // ROUTE-211: name the learned preference when it actually moved the score.
+  if (typeof candidate.observations?.learned === 'number') {
+    reasons.push(
+      `learned preference ${candidate.observations.learned.toFixed(3)} (ROUTE-211 Laplace, blend ${LEARNED_SCORE_BLEND}) — deny/allow still filter before this score`,
+    );
   }
   reasons.push(
     `ranked #1 of ${eligibleCount} eligible candidate(s); ties are broken by the backend/account/model key, never by input order`,

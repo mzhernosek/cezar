@@ -27,11 +27,20 @@ import type { BackendCheck } from '../core/backend-detect.ts';
 import { projectAnalyticsTaskRow } from '../ops/analytics.ts';
 import { readRoutingDecisions } from '../routing/decision-journal.ts';
 import { buildCapabilityRegistry } from '../routing/capability-registry.ts';
-import { readOutcomeObservations, readStoredQuotaObservations } from '../routing/live-facts.ts';
+import { classifyTaskByRules } from '../routing/task-classifier.ts';
+import { projectLearnedOutcomeRow } from '../routing/learned-recommender.ts';
 import {
+  readLearnedPreferences,
+  readOutcomeObservations,
+  readStoredQuotaObservations,
+} from '../routing/live-facts.ts';
+import {
+  isLearnedRecommenderEnabled,
   loadRoutingPolicyInput,
+  loadRoutingRecommender,
   resolveRoutingPolicy,
   routingEnvFlag,
+  routingLearnedEnvFlag,
   writeGlobalRoutingPolicy,
   writeProjectRoutingPolicy,
 } from '../routing/policy.ts';
@@ -54,6 +63,7 @@ function policiesAnswer(repoRoot: string, env: NodeJS.ProcessEnv = process.env) 
   const input = loadRoutingPolicyInput({ repoRoot, env });
   const resolution = resolveRoutingPolicy(input);
   const flag = routingEnvFlag(env);
+  const learnedFlag = routingLearnedEnvFlag(env);
   const effective =
     resolution.mode === 'auto'
       ? { mode: 'auto' as const, strategy: resolution.strategy }
@@ -64,7 +74,10 @@ function policiesAnswer(repoRoot: string, env: NodeJS.ProcessEnv = process.env) 
   return routingPoliciesResponseSchema.parse({
     ...(input.global ? { global: input.global } : {}),
     ...(input.project ? { project: input.project } : {}),
-    env: flag ? { CEZ_ROUTING: flag } : {},
+    env: {
+      ...(flag ? { CEZ_ROUTING: flag } : {}),
+      ...(learnedFlag ? { CEZ_ROUTING_LEARNED: learnedFlag } : {}),
+    },
     effective,
   });
 }
@@ -84,16 +97,35 @@ export function routingRoutes(deps: RoutingRoutesDeps) {
       const checks = await deps.probes();
       const registry = buildCapabilityRegistry(checks);
       const quota = await readStoredQuotaObservations(repoRoot, now);
-      // ROUTE-210 — same accepted-run outcomes the live queue reads, so simulate matches dequeue.
+      // ROUTE-210 / ROUTE-211 — same outcomes + optional learned prefs the live queue reads.
       const project = c.get('project');
+      const settledRuns = project.store.listRuns();
       const { byBackend: outcomes } = readOutcomeObservations(
-        project.store.listRuns().map((r) => projectAnalyticsTaskRow(project.id, r)),
+        settledRuns.map((r) => projectAnalyticsTaskRow(project.id, r)),
       );
 
       const metadata = {
         ...(body.riskOverride ? { riskOverride: body.riskOverride } : {}),
         ...(body.labels ? { labels: body.labels } : {}),
       };
+
+      const recommender = loadRoutingRecommender({ repoRoot });
+      const learnedOn = isLearnedRecommenderEnabled({ recommender });
+      const classificationPreview = classifyTaskByRules({
+        task: body.task,
+        metadata: Object.keys(metadata).length > 0 ? metadata : undefined,
+      });
+      const learned = learnedOn
+        ? readLearnedPreferences(
+            settledRuns.map((r) => projectLearnedOutcomeRow(project.id, r)),
+            {
+              riskClass: classificationPreview.riskClass,
+              ...(recommender?.minSamples !== undefined
+                ? { minSamples: recommender.minSamples }
+                : {}),
+            },
+          ).byBackend
+        : undefined;
 
       const simulation = simulateRouting({
         // A simulation is not a task, so it borrows no run id and joins no journal.
@@ -115,6 +147,7 @@ export function routingRoutes(deps: RoutingRoutesDeps) {
         registry,
         quota,
         outcomes,
+        ...(learned ? { learned } : {}),
         now,
       });
 

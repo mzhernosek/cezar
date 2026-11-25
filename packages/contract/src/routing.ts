@@ -291,6 +291,18 @@ export const routingBudgetsSchema = z.object({
 export type RoutingBudgets = z.infer<typeof routingBudgetsSchema>;
 
 /**
+ * ROUTE-211 — optional learned recommender from collected outcomes.
+ * Absent / `enabled` not true → off (zero-config). `minSamples` defaults in the service.
+ */
+export const routingLearnedRecommenderSchema = z.object({
+  /** Explicit opt-in. Absent / false = never bias Auto from learned preferences. */
+  enabled: z.boolean().optional(),
+  /** Settled runs required per (riskClass, backend) before a preference is measured. */
+  minSamples: z.number().int().min(1).max(100).optional(),
+});
+export type RoutingLearnedRecommender = z.infer<typeof routingLearnedRecommenderSchema>;
+
+/**
  * The optional `routing` key of either config file (ROUTE-203 / UX-601).
  * Closed on the wire: unknown keys are ignored at the boundary (file readers only need the
  * known fields; a passthrough index signature would make the HTTP response "wider" than the
@@ -302,6 +314,8 @@ export const routingPolicyConfigSchema = z.object({
   concurrency: routingConcurrencySchema.optional(),
   /** ROUTE-209 — soft/hard spend caps and the paid-overage switch (default off). */
   budgets: routingBudgetsSchema.optional(),
+  /** ROUTE-211 — opt-in learned preferences from accepted/failed outcomes (default off). */
+  recommender: routingLearnedRecommenderSchema.optional(),
 });
 export type RoutingPolicyConfig = z.infer<typeof routingPolicyConfigSchema>;
 /**
@@ -314,6 +328,8 @@ export const routingPoliciesResponseSchema = z.object({
   env: z.object({
     /** Exact `0`/`1` when set; absent means the env does not decide. */
     CEZ_ROUTING: z.enum(['0', '1']).optional(),
+    /** ROUTE-211 — exact `0`/`1` when set; absent means config alone decides. */
+    CEZ_ROUTING_LEARNED: z.enum(['0', '1']).optional(),
   }),
   effective: z.object({
     mode: z.enum(['disabled', 'auto']),

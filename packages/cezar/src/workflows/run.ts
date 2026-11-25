@@ -191,10 +191,18 @@ import {
   sumCommittedSpendUsd,
 } from '../routing/budget-policy.ts';
 import { appendRoutingDecision } from '../routing/decision-journal.ts';
-import { readOutcomeObservations, readStoredQuotaObservations } from '../routing/live-facts.ts';
+import { projectLearnedOutcomeRow } from '../routing/learned-recommender.ts';
 import {
+  mergeCandidateObservations,
+  readLearnedPreferences,
+  readOutcomeObservations,
+  readStoredQuotaObservations,
+} from '../routing/live-facts.ts';
+import {
+  isLearnedRecommenderEnabled,
   loadRoutingBudgets,
   loadRoutingConcurrency,
+  loadRoutingRecommender,
   resolveRoutingPolicyFor,
   type RoutingResolution,
 } from '../routing/policy.ts';
@@ -2694,9 +2702,17 @@ export class RunManager {
     const checks = await this.routingProbes().catch(() => [] as readonly BackendCheck[]);
     const registry = buildCapabilityRegistry(checks);
     const quota = await readStoredQuotaObservations(this.repoRoot, now);
+    const projectId = this.projectId ?? 'default';
+    const settledRuns = this.store.listRuns();
     const { byBackend: outcomes } = readOutcomeObservations(
-      this.store.listRuns().map((r) => projectAnalyticsTaskRow(this.projectId ?? 'default', r)),
+      settledRuns.map((r) => projectAnalyticsTaskRow(projectId, r)),
     );
+    // ROUTE-211 — opt-in; when off, learned stays unset and rankings match ROUTE-210.
+    const recommender = loadRoutingRecommender({ repoRoot: this.repoRoot });
+    const learnedOn = isLearnedRecommenderEnabled({ recommender });
+    const learnedRows = learnedOn
+      ? settledRuns.map((r) => projectLearnedOutcomeRow(projectId, r))
+      : [];
 
     for (const { id, task, metadata, resolution } of auto) {
       // Re-read both: the run may have left the queue while the probe was in flight.
@@ -2710,12 +2726,26 @@ export class RunManager {
           ...(metadata?.labels ? { labels: metadata.labels } : {}),
         },
       });
-      const candidates: RouterCandidate[] = registry.map((entry) => ({
-        backend: entry.backend,
-        capabilities: entry,
-        ...(quota[entry.backend] ? { quota: quota[entry.backend] } : {}),
-        ...(outcomes[entry.backend] ? { observations: outcomes[entry.backend] } : {}),
-      }));
+      const learned = learnedOn
+        ? readLearnedPreferences(learnedRows, {
+            riskClass: classification.riskClass,
+            ...(recommender?.minSamples !== undefined
+              ? { minSamples: recommender.minSamples }
+              : {}),
+          }).byBackend
+        : {};
+      const candidates: RouterCandidate[] = registry.map((entry) => {
+        const observations = mergeCandidateObservations(
+          outcomes[entry.backend],
+          learned[entry.backend],
+        );
+        return {
+          backend: entry.backend,
+          capabilities: entry,
+          ...(quota[entry.backend] ? { quota: quota[entry.backend] } : {}),
+          ...(observations ? { observations } : {}),
+        };
+      });
       const outcome = routeTask({ taskId: id, resolution, classification, candidates, now });
       if (outcome.status === 'passthrough') continue;
       appendRoutingDecision(this.dataDir, outcome.decision);

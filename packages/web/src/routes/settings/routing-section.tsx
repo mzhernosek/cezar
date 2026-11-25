@@ -18,12 +18,13 @@ import { RoutingSimulator } from '../routing-simulator'
 import { CardNote, FormRow, isCommitKey, SettingsCard, useSavedFlash } from './form-row'
 
 /**
- * Settings → Routing (UX-601 / ROUTE-209): enable, default strategy, concurrency caps,
- * soft/hard spend ceilings, paid-overage switch (default off), embedded simulator.
+ * Settings → Routing (UX-601 / ROUTE-209 / ROUTE-211): enable, default strategy,
+ * concurrency caps, soft/hard spend ceilings, paid-overage switch (default off),
+ * optional learned recommender (default off), embedded simulator.
  *
  * Project-scoped: the page edits the project's `routing` layer and can also set the global
- * defaults that projects inherit. Env (`CEZ_ROUTING`) is read-only — the hard switch lives
- * outside the cockpit by design.
+ * defaults that projects inherit. Env (`CEZ_ROUTING`, `CEZ_ROUTING_LEARNED`) is read-only —
+ * the hard switches live outside the cockpit by design.
  *
  * Save-on-change (FormRow grammar); failures toast danger and never flash "Saved".
  */
@@ -341,6 +342,34 @@ export function RoutingSection() {
         />
 
         <FormRow
+          htmlFor="routing-project-recommender"
+          saved={projectSaved}
+          label={t('routing.settings.recommender')}
+          description={t('routing.settings.recommenderHint')}
+        >
+          <Switch
+            id="routing-project-recommender"
+            data-slot="routing-project-recommender"
+            checked={data.project?.recommender?.enabled === true}
+            disabled={envOff || data.env.CEZ_ROUTING_LEARNED === '0'}
+            onCheckedChange={(next) => {
+              const recommender = next
+                ? { ...(data.project?.recommender ?? {}), enabled: true }
+                : { ...(data.project?.recommender ?? {}), enabled: false }
+              saveProject(layerPatch(data.project, { recommender }))
+            }}
+          />
+        </FormRow>
+        {data.env.CEZ_ROUTING_LEARNED === '0' ? (
+          <CardNote slot="routing-learned-env-off" tone="danger">
+            {t('routing.settings.env.learnedOff')}
+          </CardNote>
+        ) : null}
+        {data.env.CEZ_ROUTING_LEARNED === '1' ? (
+          <CardNote slot="routing-learned-env-on">{t('routing.settings.env.learnedOn')}</CardNote>
+        ) : null}
+
+        <FormRow
           label={t('routing.settings.effective')}
           description={
             data.effective.mode === 'auto'
@@ -445,6 +474,28 @@ export function RoutingSection() {
           save={saveGlobal}
           t={t}
         />
+
+        <FormRow
+          htmlFor="routing-global-recommender"
+          saved={globalSaved}
+          label={t('routing.settings.recommender')}
+          description={t('routing.settings.recommenderHint')}
+        >
+          <Switch
+            id="routing-global-recommender"
+            data-slot="routing-global-recommender"
+            checked={data.global?.recommender?.enabled === true}
+            disabled={envOff || data.env.CEZ_ROUTING_LEARNED === '0'}
+            onCheckedChange={(next) => {
+              const recommender = next
+                ? { ...(data.global?.recommender ?? {}), enabled: true }
+                : data.global?.recommender
+                  ? { ...data.global.recommender, enabled: false }
+                  : { enabled: false }
+              saveGlobal(layerPatch(data.global, { recommender }))
+            }}
+          />
+        </FormRow>
       </SettingsCard>
 
       <div data-slot="routing-settings-simulator">

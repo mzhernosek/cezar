@@ -44,12 +44,14 @@ import {
   routingAutoStrategySchema,
   routingBudgetsSchema,
   routingConcurrencySchema,
+  routingLearnedRecommenderSchema,
   routingPolicyConfigSchema,
   routingPolicyTraceEntrySchema,
   routingResolutionSchema,
   routingStrategySchema,
   type RoutingBudgets,
   type RoutingConcurrencyCaps,
+  type RoutingLearnedRecommender,
   type RoutingPolicyConfig,
 } from '@open-mercato/cezar-contract';
 import type { RunnerId } from '../core/agent-runner.ts';
@@ -80,11 +82,23 @@ export function isAutoStrategy(strategy: RoutingStrategy | undefined): strategy 
  * Per-account concurrency caps (ROUTE-206). Definition lives in the contract so the HTTP
  * policies surface (UX-601) and the queue cannot disagree; re-exported here for callers.
  */
-export { routingBudgetsSchema, routingConcurrencySchema, routingPolicyConfigSchema };
-export type { RoutingBudgets, RoutingConcurrencyCaps, RoutingPolicyConfig };
+export {
+  routingBudgetsSchema,
+  routingConcurrencySchema,
+  routingLearnedRecommenderSchema,
+  routingPolicyConfigSchema,
+};
+export type { RoutingBudgets, RoutingConcurrencyCaps, RoutingLearnedRecommender, RoutingPolicyConfig };
 
 /** The process-wide switch. Only the exact values `1`/`0` mean anything, like `CEZ_AGENT_MODELS_LOCKED`. */
 export const ROUTING_ENV = 'CEZ_ROUTING';
+
+/**
+ * ROUTE-211 — opt-in learned recommender. Exact `0` is the hard off (beats config);
+ * exact `1` enables even without a config flag; unset leaves the decision to
+ * `routing.recommender.enabled` (default off).
+ */
+export const ROUTING_LEARNED_ENV = 'CEZ_ROUTING_LEARNED';
 
 /** Where a decision came from — the config file, env, the task, the workflow, or the built-in default. */
 export type PolicyLayer = z.infer<typeof routingPolicyTraceEntrySchema>['layer'];
@@ -288,6 +302,55 @@ export function loadRoutingBudgets({ repoRoot, env = process.env }: LoadRoutingP
   return mergeRoutingBudgets(global, project);
 }
 
+/**
+ * Merge project-over-global learned-recommender settings (ROUTE-211). Nested fields
+ * replace as a whole for `enabled`; `minSamples` prefers the project when set.
+ * Absent on both layers → undefined (feature off).
+ */
+export function mergeRoutingRecommender(
+  global: RoutingLearnedRecommender | undefined,
+  project: RoutingLearnedRecommender | undefined,
+): RoutingLearnedRecommender | undefined {
+  if (!global && !project) return undefined;
+  const enabled = project?.enabled ?? global?.enabled;
+  const minSamples = project?.minSamples ?? global?.minSamples;
+  if (enabled === undefined && minSamples === undefined) return undefined;
+  return {
+    ...(enabled !== undefined ? { enabled } : {}),
+    ...(minSamples !== undefined ? { minSamples } : {}),
+  };
+}
+
+/**
+ * Effective recommender config after project-over-global merge. Does NOT decide
+ * enablement against the env — use `isLearnedRecommenderEnabled` for that.
+ */
+export function loadRoutingRecommender({
+  repoRoot,
+  env = process.env,
+}: LoadRoutingPolicyOptions = {}): RoutingLearnedRecommender | undefined {
+  const global = readRoutingConfig(workspaceConfigPath(env))?.recommender;
+  const project = repoRoot
+    ? readRoutingConfig(join(repoRoot, '.ai', 'cezar', 'config.json'))?.recommender
+    : undefined;
+  return mergeRoutingRecommender(global, project);
+}
+
+/**
+ * Is the learned recommender active for this workspace?
+ * `CEZ_ROUTING_LEARNED=0` always wins (hard off); `=1` enables; otherwise
+ * `routing.recommender.enabled === true` on the merged config.
+ */
+export function isLearnedRecommenderEnabled(input: {
+  env?: NodeJS.ProcessEnv;
+  recommender?: RoutingLearnedRecommender;
+}): boolean {
+  const env = input.env ?? process.env;
+  if (env[ROUTING_LEARNED_ENV] === '0') return false;
+  if (env[ROUTING_LEARNED_ENV] === '1') return true;
+  return input.recommender?.enabled === true;
+}
+
 function projectRoutingConfigPath(repoRoot: string): string {
   return join(repoRoot, '.ai', 'cezar', 'config.json');
 }
@@ -336,5 +399,11 @@ export async function writeProjectRoutingPolicy(repoRoot: string, value: Routing
 /** Env spelling the policies response exposes — only exact `0`/`1` count. */
 export function routingEnvFlag(env: NodeJS.ProcessEnv = process.env): '0' | '1' | undefined {
   const value = env[ROUTING_ENV];
+  return value === '0' || value === '1' ? value : undefined;
+}
+
+/** ROUTE-211 env spelling — only exact `0`/`1` count. */
+export function routingLearnedEnvFlag(env: NodeJS.ProcessEnv = process.env): '0' | '1' | undefined {
+  const value = env[ROUTING_LEARNED_ENV];
   return value === '0' || value === '1' ? value : undefined;
 }
