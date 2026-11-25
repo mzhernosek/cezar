@@ -1,8 +1,8 @@
 /**
- * GIT-301 / GIT-302 / GIT-303 / GIT-304 / GIT-305 / GIT-306 — feature branch
- * naming, safe push, idempotent draft PR, independent AI review, CI check
- * aggregation, the bounded auto-fix / re-review loop, and opt-in auto-merge
- * to the integration branch.
+ * GIT-301 / GIT-302 / GIT-303 / GIT-304 / GIT-305 / GIT-306 / GIT-307 — feature
+ * branch naming, safe push, idempotent draft PR, independent AI review, CI
+ * check aggregation, the bounded auto-fix / re-review loop, opt-in auto-merge
+ * to the integration branch, and conflict reconciliation / resync with retest.
  *
  * Builds on SEC-701 (`evaluatePush` / `evaluatePrBase` / `evaluateMergeTarget`),
  * OPS-801 (side-effect ledger) and CI-401 (provider read seam). Draft PRs
@@ -10,6 +10,8 @@
  * an exact head SHA (FR-401 / FR-402). Auto-fix stays on the same feature
  * branch, re-reviews the new tip, and escalates to `needs_human` at the
  * attempt cap (FR-403). Auto-merge is default OFF and fail-closed (FR-404).
+ * Base drift merges into the feature branch without force push; critical-path
+ * conflicts escalate to a human and a new tip must be re-verified (FR-305).
  */
 
 export {
@@ -114,3 +116,15 @@ export {
   type AttemptAutoMergeInput,
   type AttemptAutoMergeResult,
 } from './auto-merge.ts';
+
+export {
+  isCriticalPathConflict,
+  classifyConflictFiles,
+  conflictResyncOperationId,
+  evaluateConflictResync,
+  attemptConflictResync,
+  type ConflictResyncPhase,
+  type ConflictResyncBlockCode,
+  type AttemptConflictResyncInput,
+  type AttemptConflictResyncResult,
+} from './conflict-resync.ts';

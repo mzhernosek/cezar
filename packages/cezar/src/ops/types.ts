@@ -33,6 +33,7 @@ export const SIDE_EFFECT_KINDS = [
   'create_draft_pr',
   'update_pr',
   'merge_integration',
+  'conflict_resync',
   'ci_dispatch',
   'staging_deploy',
   'release_approve',

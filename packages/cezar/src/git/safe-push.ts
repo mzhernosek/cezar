@@ -160,8 +160,9 @@ function shasMatch(a: string, b: string): boolean {
 
 /**
  * Reconcile a stranded `pending` push: if the remote already has our tip,
- * complete the ledger without pushing; if the remote is absent, allow a
- * non-force retry; if it diverged, stop — never force-push.
+ * complete the ledger without pushing; if the remote is absent or strictly
+ * behind our tip, allow a non-force retry / fast-forward; if it diverged
+ * (remote tip is not an ancestor), stop — never force-push.
  */
 async function reconcilePendingPush(opts: {
   repoRoot: string;
@@ -171,11 +172,20 @@ async function reconcilePendingPush(opts: {
 }): Promise<
   | { status: 'already_on_remote'; remoteSha: string }
   | { status: 'missing_on_remote' }
+  | { status: 'fast_forward'; remoteSha: string }
   | { status: 'diverged'; remoteSha: string }
 > {
   const tip = await remoteTip(opts.repoRoot, opts.remote, opts.branch);
   if (!tip) return { status: 'missing_on_remote' };
   if (shasMatch(tip, opts.headSha)) return { status: 'already_on_remote', remoteSha: tip };
+  // Ancestor check: remote behind us → plain `git push` (no --force) is enough.
+  const ancestor = await git(opts.repoRoot, [
+    'merge-base',
+    '--is-ancestor',
+    tip,
+    opts.headSha,
+  ]);
+  if (ancestor.ok) return { status: 'fast_forward', remoteSha: tip };
   return { status: 'diverged', remoteSha: tip };
 }
 
@@ -343,7 +353,8 @@ export async function safePushFeature(input: SafePushFeatureInput): Promise<Safe
         argv,
       };
     }
-    // missing_on_remote — crash was before the push landed; retry without a second begin.
+    // missing_on_remote / fast_forward — crash before the push landed, or the tip
+    // advanced locally (e.g. conflict resync merge); retry without a second begin.
     mayPush = true;
   }
 
@@ -407,6 +418,7 @@ export async function safePushFeature(input: SafePushFeatureInput): Promise<Safe
       argv,
     };
   }
+  // missing_on_remote or fast_forward → non-force push below.
 
   if (process.env.CEZ_DRY_RUN === '1') {
     completeSideEffect(input.dataDir, {
