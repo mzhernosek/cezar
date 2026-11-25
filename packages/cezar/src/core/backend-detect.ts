@@ -18,7 +18,7 @@ const exec = (bin: string, args: readonly string[], opts: { timeout: number; env
   execAsync(...spawnableCommand(bin, args), opts);
 
 export interface BackendCheck {
-  name: RunnerId | 'gh' | 'git';
+  name: RunnerId | 'gh' | 'git' | 'glab' | 'tea';
   available: boolean;
   version?: string;
   hint?: string;
@@ -45,6 +45,8 @@ export async function detectEnvironment(): Promise<BackendCheck[]> {
     probeGemini(),
     probeKimi(),
     probeGh(),
+    probeGlab(),
+    probeTea(),
     probeGit(),
   ]);
 }
@@ -361,6 +363,40 @@ async function probeGh(): Promise<BackendCheck> {
       name: 'gh',
       available: false,
       hint: 'install the GitHub CLI and run `gh auth login` (only needed for PR creation)',
+    };
+  }
+}
+
+/** OPS-805 — GitLab CLI (`glab`) for the GitLab forge adapter. */
+async function probeGlab(): Promise<BackendCheck> {
+  if (process.env.CEZ_DRY_RUN === '1') {
+    return { name: 'glab', available: true, version: 'mock (CEZ_DRY_RUN=1)' };
+  }
+  try {
+    const { stdout } = await exec('glab', ['version'], { timeout: 10_000 });
+    return { name: 'glab', available: true, version: stdout.trim().split('\n')[0] };
+  } catch {
+    return {
+      name: 'glab',
+      available: false,
+      hint: 'optional: install glab and run `glab auth login` for GitLab forge features',
+    };
+  }
+}
+
+/** OPS-805 — Gitea CLI (`tea`) for the Gitea/Codeberg forge adapter. */
+async function probeTea(): Promise<BackendCheck> {
+  if (process.env.CEZ_DRY_RUN === '1') {
+    return { name: 'tea', available: true, version: 'mock (CEZ_DRY_RUN=1)' };
+  }
+  try {
+    const { stdout } = await exec('tea', ['--version'], { timeout: 10_000 });
+    return { name: 'tea', available: true, version: stdout.trim().split('\n')[0] };
+  } catch {
+    return {
+      name: 'tea',
+      available: false,
+      hint: 'optional: install tea and log in for Gitea/Codeberg forge features',
     };
   }
 }

@@ -28,6 +28,7 @@ export * from './dashboard-insights.ts';
 export * from './analytics.ts';
 export * from './host.ts';
 export * from './tracker.ts';
+export * from './task-sources.ts';
 export * from './self-update.ts';
 export * from './telemetry.ts';
 export * from './star-count.ts';

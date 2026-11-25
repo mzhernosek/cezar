@@ -1,31 +1,27 @@
 import { parseRemote } from '../../git-remotes.ts';
-import { isGithubHost } from '../../github-hosts.ts';
 import type { RepoInfo } from '../git.ts';
 import { createGithubDriver } from './github.ts';
+import { createGitlabDriver } from './gitlab.ts';
+import { createGiteaDriver } from './gitea.ts';
+import { forgeKindOfHost } from './hosts.ts';
 import type { ForgeDriver, ForgeKind } from './types.ts';
 
 /**
  * Forge resolution (cockpit-ui redesign spec §"Forge-driver seam"): map the
- * repo's origin remote to a driver — github.com or a GitHub Enterprise host → the GitHub driver, anything
- * else (GitLab, self-hosted, no remote, not a repo) → null. The health route
- * serializes the result as `forge: {kind, available, reason?} | null`; a null
- * forge means plain-git features only (diffs, commit, push, branches).
+ * repo's origin remote to a driver — github.com / GHE → GitHub, gitlab.com →
+ * GitLab, gitea.com / codeberg.org → Gitea, anything else → null. The health
+ * route serializes the result as `forge: {kind, available, reason?} | null`; a
+ * null forge means plain-git features only (diffs, commit, push, branches).
  */
 
 export { parseRemote, type ParsedRemote } from '../../git-remotes.ts';
-
-/** Remote host → forge kind. The one lookup both `resolveForge` and the registry probe read;
- *  GitHub means github.com or any GitHub Enterprise host (`github-hosts.ts`). GitLab lands
- *  here later as one more case. */
-function forgeKindOfHost(host: string): ForgeKind | null {
-  return isGithubHost(host) ? 'github' : null;
-}
+export { forgeKindOfHost, FORGE_CLI_NAME } from './hosts.ts';
 
 /**
  * Which forge a remote URL belongs to, without building a driver (#698): the
  * registry's per-project probe classifies each root from its remote alone —
- * plain string parsing, no `gh` shell-out — so the sidebar can gate each
- * project's GitHub tab on the project's own remote.
+ * plain string parsing, no CLI shell-out — so the sidebar can gate each
+ * project's forge tab on the project's own remote.
  */
 export function forgeKindOfRemote(remote: string | undefined): ForgeKind | null {
   const parsed = remote ? parseRemote(remote) : null;
@@ -46,14 +42,16 @@ export function forgeWebRoot(remote: string | undefined): string | null {
   return `https://${parsed.host}/${parsed.owner}/${parsed.repo}`;
 }
 
-/** Remote host → driver | null. GitLab lands here later as one more case. */
+/** Remote host → driver | null. */
 export function resolveForge(repoInfo: RepoInfo | null): ForgeDriver | null {
   if (!repoInfo?.remote) return null;
   const parsed = parseRemote(repoInfo.remote);
   if (!parsed) return null;
-  if (forgeKindOfHost(parsed.host) === 'github') {
-    return createGithubDriver(repoInfo.root, { host: parsed.host, owner: parsed.owner, repo: parsed.repo });
-  }
+  const kind = forgeKindOfHost(parsed.host);
+  const ref = { host: parsed.host, owner: parsed.owner, repo: parsed.repo };
+  if (kind === 'github') return createGithubDriver(repoInfo.root, ref);
+  if (kind === 'gitlab') return createGitlabDriver(repoInfo.root, ref);
+  if (kind === 'gitea') return createGiteaDriver(repoInfo.root, ref);
   return null;
 }
 

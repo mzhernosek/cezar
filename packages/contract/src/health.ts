@@ -14,15 +14,19 @@ export type RepoInfo = z.infer<typeof repoInfoSchema>;
 
 /** One probed CLI behind the Tools menu. */
 export const backendCheckSchema = z.object({
-  name: z.enum([...runnerSchema.options, 'gh', 'git']),
+  name: z.enum([...runnerSchema.options, 'gh', 'git', 'glab', 'tea']),
   available: z.boolean(),
   version: z.string().optional(),
   hint: z.string().optional(),
 });
 export type BackendCheck = z.infer<typeof backendCheckSchema>;
 
+/** Host forge kinds the cockpit recognizes (OPS-805: GitHub + GitLab + Gitea). */
+export const forgeKindSchema = z.enum(['github', 'gitlab', 'gitea']);
+export type ForgeKind = z.infer<typeof forgeKindSchema>;
+
 export const forgeInfoSchema = z.object({
-  kind: z.literal('github'),
+  kind: forgeKindSchema,
   /**
    * Whether the forge is reachable — **absent until the availability probe has warmed**.
    *

@@ -19,6 +19,16 @@ export {
 } from './roles.ts';
 
 export {
+  ORG_ROLES,
+  securityRoleForOrgRole,
+  canOrgRole,
+  membershipForProject,
+  canOrgMemberAct,
+  type OrgRole,
+  type OrgMembership,
+} from './org-roles.ts';
+
+export {
   DEFAULT_PROTECTED_BRANCHES,
   DEFAULT_PROTECTED_PREFIXES,
   DEFAULT_INTEGRATION_BRANCHES,

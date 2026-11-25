@@ -10,7 +10,8 @@ import type { GithubItem } from '@open-mercato/cezar-contract';
  * driver file behind `resolveForge`, no route or UI changes.
  */
 
-export type ForgeKind = 'github';
+/** OPS-805: GitHub, GitLab (`glab`), Gitea (`tea`). */
+export type ForgeKind = 'github' | 'gitlab' | 'gitea';
 
 /** Availability probe result — mirrors the tab's quiet degradation contract:
  *  no CLI, no remote, offline all land on `available:false` + a human hint. */

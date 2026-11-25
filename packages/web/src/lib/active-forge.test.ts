@@ -49,18 +49,33 @@ describe('activeForgeOf', () => {
 
   it('picks the host check by the forge\'s own CLI', () => {
     expect(cliFor('github')).toBe('gh')
+    expect(cliFor('gitlab')).toBe('glab')
+    expect(cliFor('gitea')).toBe('tea')
     // Another probed tool failing says nothing about GitHub.
     const health = { ...HOME_HEALTH, checks: [GH_OK, { name: 'git', available: false }] } as HealthResponse
     expect(activeForgeOf(health, ONE_CLONE, 'cezar')).toEqual({ kind: 'github', available: true })
   })
 
-  // Review on #1465: a fork with a second forge (GitLab via `glab`, #847 / #1226) hit this.
+  // Review on #1465 / OPS-805: a fork with a second forge (GitLab via `glab`) hit this.
   it('never lends gh\'s answer to a forge kind with another CLI', () => {
-    const gitlab = { ...ONE_CLONE, projects: [entry('shop', { forge: 'gitlab' as unknown as 'github' })] }
+    const gitlab = { ...ONE_CLONE, projects: [entry('shop', { forge: 'gitlab' })] }
     for (const available of [true, false]) {
+      // Only `gh` is probed — without `glab`, availability stays unknown (kind only).
       const health = { ...HOME_HEALTH, checks: [{ name: 'gh', available }] } as HealthResponse
       expect(activeForgeOf(health, gitlab, 'shop')).toEqual({ kind: 'gitlab' })
     }
+    const withGlab = {
+      ...HOME_HEALTH,
+      checks: [
+        { name: 'gh', available: true },
+        { name: 'glab', available: false },
+      ],
+    } as HealthResponse
+    expect(activeForgeOf(withGlab, gitlab, 'shop')).toEqual({
+      kind: 'gitlab',
+      available: false,
+      reason: forgeCliUnavailableReason('glab'),
+    })
   })
 
   it('a server that never probed gh leaves a non-boot project\'s availability unknown', () => {

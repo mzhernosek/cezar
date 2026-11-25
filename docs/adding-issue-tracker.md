@@ -19,10 +19,14 @@ synchronization are separate design changes. Do not quietly pretend the current 
 supports them. A provider unable to support search/filter semantics needs an explicit
 design decision, not silent local filtering of the first page.
 
-GitHub remains a forge integration, with issues plus PRs, checks, comments and merge
-features. Do not put an issue-only provider into `ForgeDriver`, change GitHub's
-numeric API shapes, or make GitHub users manually configure what git remote/gh
-already discovers. Sharing GitHub issue behavior later is a separate migration.
+GitHub, GitLab and Gitea are forge integrations (`ForgeDriver` in
+`packages/cezar/src/server/forge/`), with issues plus PRs/MRs. Do not put an
+issue-only provider into `ForgeDriver`, change GitHub's numeric API shapes, or
+make GitHub users manually configure what git remote/gh already discovers.
+GitLab (`glab`) and Gitea/Codeberg (`tea`) resolve from known public hosts via
+`resolveForge`; live CLI transport may still be mock/dry-run while the seam and
+contract smoke cover every kind. Sharing GitHub issue behavior later is a
+separate migration.
 
 Follow the root AGENTS.md, especially zero-config, the HTTP contract and workspace
 boundaries. No mandatory user-authored configuration file; `.env` is not auto-loaded.

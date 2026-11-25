@@ -307,7 +307,11 @@ export function depCheckStep(opts: DepStepOpts = {}): InstallStep {
     },
     async run(ctx) {
       const checks = await detect();
-      const missing = checks.filter((c) => !c.available && c.name !== 'git');
+      // glab/tea are optional forge CLIs (OPS-805); never push them into the install picker
+      // the way `gh` is — a GitHub-only host should not see GitLab/Gitea prompts.
+      const missing = checks.filter(
+        (c) => !c.available && c.name !== 'git' && c.name !== 'glab' && c.name !== 'tea',
+      );
       if (missing.length === 0) {
         ctx.ui.success('All dependencies present.');
         return { artifacts: [] };
