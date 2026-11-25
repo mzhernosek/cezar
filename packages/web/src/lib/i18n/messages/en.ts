@@ -72,6 +72,18 @@ export const en = {
   'routing.settings.strategyHint': 'Used when a task does not pick its own Auto strategy.',
   'routing.settings.concurrency': 'Concurrency caps',
   'routing.settings.concurrencyHint': 'One per line: backend=N or backend:accountId=N. Empty means uncapped.',
+  'routing.settings.budgets': 'Spend ceilings (USD)',
+  'routing.settings.budgetsHint':
+    'Optional soft/hard caps for task, account and project. Soft warns; hard blocks the queue. Empty means uncapped.',
+  'routing.settings.budgets.taskSoft': 'Task soft',
+  'routing.settings.budgets.taskHard': 'Task hard',
+  'routing.settings.budgets.accountSoft': 'Account soft',
+  'routing.settings.budgets.accountHard': 'Account hard',
+  'routing.settings.budgets.projectSoft': 'Project soft',
+  'routing.settings.budgets.projectHard': 'Project hard',
+  'routing.settings.paidOverage': 'Allow paid overage',
+  'routing.settings.paidOverageHint':
+    'Off by default. When on, a hard USD ceiling may be exceeded (explicit paid path). Concurrent children still cannot carve more than the parent reserved.',
   'routing.settings.effective': 'Effective now',
   'routing.settings.effective.auto': 'Auto · {strategy}',
   'routing.settings.effective.off': 'Off',

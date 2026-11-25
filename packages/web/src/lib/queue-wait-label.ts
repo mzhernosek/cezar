@@ -4,6 +4,11 @@ export function queueWaitLabel(reason: QueueWaitReason | undefined, timeZone?: s
   if (!reason) return undefined
   if (reason.kind === 'account-resume') return "Waiting for this account's automatic resume"
   if (reason.kind === 'account-cap') return 'Waiting for a free slot on this account'
+  if (reason.kind === 'budget-cap') {
+    return reason.scope === 'account'
+      ? 'Waiting — account spend ceiling reached'
+      : 'Waiting — project spend ceiling reached'
+  }
   timeZone ??= reason.timeZone
   const until = new Date(reason.until)
   const time = timeZone

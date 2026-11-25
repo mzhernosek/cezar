@@ -6,6 +6,7 @@ import { AGENT_MODELS_LOCKED_ERROR } from '../core/agent-model-policy.ts';
 import {
   AUTO_STRATEGIES,
   ROUTING_ENV,
+  loadRoutingBudgets,
   loadRoutingPolicyInput,
   resolveRoutingPolicy,
   resolveRoutingPolicyFor,
@@ -251,5 +252,43 @@ describe('resolveRoutingPolicyFor — the one queue call', () => {
     roots.push(home);
     const result = resolveRoutingPolicyFor({ repoRoot: undefined, env: { CEZ_HOME: home } });
     expect(result.mode).toBe('disabled');
+  });
+});
+
+describe('loadRoutingBudgets — ROUTE-209 merge', () => {
+  const roots: string[] = [];
+
+  afterEach(() => {
+    for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+  });
+
+  it('merges project over global and leaves paidOverage off when unset', () => {
+    const home = mkdtempSync(join(tmpdir(), 'cez-routing-budgets-home-'));
+    roots.push(home);
+    writeFileSync(
+      join(home, 'config.json'),
+      JSON.stringify({
+        routing: { budgets: { taskUsd: { soft: 1, hard: 10 }, paidOverage: false } },
+      }),
+    );
+    const repoRoot = mkdtempSync(join(tmpdir(), 'cez-routing-budgets-repo-'));
+    roots.push(repoRoot);
+    mkdirSync(join(repoRoot, '.ai', 'cezar'), { recursive: true });
+    writeFileSync(
+      join(repoRoot, '.ai', 'cezar', 'config.json'),
+      JSON.stringify({ routing: { budgets: { accountUsd: { hard: 50 } } } }),
+    );
+    expect(loadRoutingBudgets({ repoRoot, env: { CEZ_HOME: home } })).toEqual({
+      taskUsd: { soft: 1, hard: 10 },
+      accountUsd: { hard: 50 },
+      paidOverage: false,
+    });
+  });
+
+  it('is undefined when neither layer sets budgets — zero-config uncapped', () => {
+    const home = mkdtempSync(join(tmpdir(), 'cez-routing-budgets-empty-'));
+    roots.push(home);
+    writeFileSync(join(home, 'config.json'), '{}');
+    expect(loadRoutingBudgets({ env: { CEZ_HOME: home } })).toBeUndefined();
   });
 });

@@ -8,12 +8,18 @@ import { useT } from '@/components/locale-provider'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { toast } from '@/components/ui/toaster'
-import type { RoutingAutoStrategy, RoutingPoliciesResponse, RoutingPolicyConfig } from '@open-mercato/cezar-api-client'
+import type {
+  RoutingAutoStrategy,
+  RoutingBudgets,
+  RoutingPoliciesResponse,
+  RoutingPolicyConfig,
+} from '@open-mercato/cezar-api-client'
 import { RoutingSimulator } from '../routing-simulator'
 import { CardNote, FormRow, isCommitKey, SettingsCard, useSavedFlash } from './form-row'
 
 /**
- * Settings → Routing (UX-601): enable, default strategy, concurrency caps, embedded simulator.
+ * Settings → Routing (UX-601 / ROUTE-209): enable, default strategy, concurrency caps,
+ * soft/hard spend ceilings, paid-overage switch (default off), embedded simulator.
  *
  * Project-scoped: the page edits the project's `routing` layer and can also set the global
  * defaults that projects inherit. Env (`CEZ_ROUTING`) is read-only — the hard switch lives
@@ -23,6 +29,105 @@ import { CardNote, FormRow, isCommitKey, SettingsCard, useSavedFlash } from './f
  */
 
 const STRATEGIES: RoutingAutoStrategy[] = ['economy', 'balanced', 'quality', 'custom']
+
+type BudgetDraft = {
+  taskSoft: string
+  taskHard: string
+  accountSoft: string
+  accountHard: string
+  projectSoft: string
+  projectHard: string
+}
+
+const EMPTY_BUDGET_DRAFT: BudgetDraft = {
+  taskSoft: '',
+  taskHard: '',
+  accountSoft: '',
+  accountHard: '',
+  projectSoft: '',
+  projectHard: '',
+}
+
+function budgetDraftFrom(budgets: RoutingBudgets | undefined): BudgetDraft {
+  return {
+    taskSoft: budgets?.taskUsd?.soft?.toString() ?? '',
+    taskHard: budgets?.taskUsd?.hard?.toString() ?? '',
+    accountSoft: budgets?.accountUsd?.soft?.toString() ?? '',
+    accountHard: budgets?.accountUsd?.hard?.toString() ?? '',
+    projectSoft: budgets?.projectUsd?.soft?.toString() ?? '',
+    projectHard: budgets?.projectUsd?.hard?.toString() ?? '',
+  }
+}
+
+function parsePositiveUsd(raw: string, label: string): number | undefined {
+  const trimmed = raw.trim()
+  if (!trimmed) return undefined
+  const value = Number(trimmed)
+  if (!Number.isFinite(value) || value <= 0 || value > 100_000) {
+    throw new Error(`${label} must be a number between 0 and 100000`)
+  }
+  return value
+}
+
+function parseBudgets(draft: BudgetDraft, paidOverage: boolean | undefined): RoutingBudgets | undefined {
+  const taskSoft = parsePositiveUsd(draft.taskSoft, 'Task soft')
+  const taskHard = parsePositiveUsd(draft.taskHard, 'Task hard')
+  const accountSoft = parsePositiveUsd(draft.accountSoft, 'Account soft')
+  const accountHard = parsePositiveUsd(draft.accountHard, 'Account hard')
+  const projectSoft = parsePositiveUsd(draft.projectSoft, 'Project soft')
+  const projectHard = parsePositiveUsd(draft.projectHard, 'Project hard')
+  if (
+    taskSoft !== undefined &&
+    taskHard !== undefined &&
+    taskSoft > taskHard
+  ) {
+    throw new Error('Task soft must be ≤ task hard')
+  }
+  if (
+    accountSoft !== undefined &&
+    accountHard !== undefined &&
+    accountSoft > accountHard
+  ) {
+    throw new Error('Account soft must be ≤ account hard')
+  }
+  if (
+    projectSoft !== undefined &&
+    projectHard !== undefined &&
+    projectSoft > projectHard
+  ) {
+    throw new Error('Project soft must be ≤ project hard')
+  }
+  const taskUsd =
+    taskSoft !== undefined || taskHard !== undefined
+      ? { ...(taskSoft !== undefined ? { soft: taskSoft } : {}), ...(taskHard !== undefined ? { hard: taskHard } : {}) }
+      : undefined
+  const accountUsd =
+    accountSoft !== undefined || accountHard !== undefined
+      ? {
+          ...(accountSoft !== undefined ? { soft: accountSoft } : {}),
+          ...(accountHard !== undefined ? { hard: accountHard } : {}),
+        }
+      : undefined
+  const projectUsd =
+    projectSoft !== undefined || projectHard !== undefined
+      ? {
+          ...(projectSoft !== undefined ? { soft: projectSoft } : {}),
+          ...(projectHard !== undefined ? { hard: projectHard } : {}),
+        }
+      : undefined
+  if (!taskUsd && !accountUsd && !projectUsd && paidOverage !== true) return undefined
+  return {
+    ...(taskUsd ? { taskUsd } : {}),
+    ...(accountUsd ? { accountUsd } : {}),
+    ...(projectUsd ? { projectUsd } : {}),
+    // Persist an explicit true only — absent/false both mean overage stays off (ROUTE-209).
+    ...(paidOverage === true ? { paidOverage: true } : {}),
+  }
+}
+
+function budgetsEqual(a: RoutingBudgets | undefined, b: RoutingBudgets | undefined): boolean {
+  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+}
 
 function concurrencyText(map: Record<string, number> | undefined): string {
   if (!map) return ''
@@ -67,12 +172,16 @@ export function RoutingSection() {
   const [globalSaved, flashGlobal] = useSavedFlash()
   const [concurrencyDraft, setConcurrencyDraft] = React.useState('')
   const [globalConcurrencyDraft, setGlobalConcurrencyDraft] = React.useState('')
+  const [budgetDraft, setBudgetDraft] = React.useState<BudgetDraft>(EMPTY_BUDGET_DRAFT)
+  const [globalBudgetDraft, setGlobalBudgetDraft] = React.useState<BudgetDraft>(EMPTY_BUDGET_DRAFT)
 
   const data = policies.data
   React.useEffect(() => {
     if (!data) return
     setConcurrencyDraft(concurrencyText(data.project?.concurrency))
     setGlobalConcurrencyDraft(concurrencyText(data.global?.concurrency))
+    setBudgetDraft(budgetDraftFrom(data.project?.budgets))
+    setGlobalBudgetDraft(budgetDraftFrom(data.global?.budgets))
   }, [data])
 
   const saveProject = React.useCallback(
@@ -219,6 +328,18 @@ export function RoutingSection() {
           />
         </FormRow>
 
+        <BudgetFields
+          scope="project"
+          draft={budgetDraft}
+          setDraft={setBudgetDraft}
+          saved={projectSaved}
+          disabled={envOff}
+          paidOverage={data.project?.budgets?.paidOverage === true}
+          data={data}
+          save={saveProject}
+          t={t}
+        />
+
         <FormRow
           label={t('routing.settings.effective')}
           description={
@@ -312,6 +433,18 @@ export function RoutingSection() {
             }}
           />
         </FormRow>
+
+        <BudgetFields
+          scope="global"
+          draft={globalBudgetDraft}
+          setDraft={setGlobalBudgetDraft}
+          saved={globalSaved}
+          disabled={envOff}
+          paidOverage={data.global?.budgets?.paidOverage === true}
+          data={data}
+          save={saveGlobal}
+          t={t}
+        />
       </SettingsCard>
 
       <div data-slot="routing-settings-simulator">
@@ -348,7 +481,12 @@ function commitConcurrency(
     const next = layerPatch(current, { concurrency })
     if (concurrency === undefined) delete next.concurrency
     else next.concurrency = concurrency
-    if (next.enabled === undefined && next.strategy === undefined && next.concurrency === undefined) {
+    if (
+      next.enabled === undefined &&
+      next.strategy === undefined &&
+      next.concurrency === undefined &&
+      next.budgets === undefined
+    ) {
       save(null)
       return
     }
@@ -357,4 +495,119 @@ function commitConcurrency(
     toast(error instanceof Error ? error.message : String(error), { tone: 'danger' })
     revert(concurrencyText(scope === 'project' ? data.project?.concurrency : data.global?.concurrency))
   }
+}
+
+function commitBudgets(
+  draft: BudgetDraft,
+  paidOverage: boolean,
+  data: RoutingPoliciesResponse,
+  scope: 'project' | 'global',
+  save: (next: RoutingPolicyConfig | null) => void,
+  revert: (draft: BudgetDraft) => void,
+) {
+  try {
+    const budgets = parseBudgets(draft, paidOverage ? true : undefined)
+    const current = scope === 'project' ? data.project : data.global
+    if (budgetsEqual(current?.budgets, budgets)) return
+    if (!budgets && !current) {
+      save(null)
+      return
+    }
+    const next = layerPatch(current, { budgets })
+    if (budgets === undefined) delete next.budgets
+    else next.budgets = budgets
+    if (
+      next.enabled === undefined &&
+      next.strategy === undefined &&
+      next.concurrency === undefined &&
+      next.budgets === undefined
+    ) {
+      save(null)
+      return
+    }
+    save(next)
+  } catch (error) {
+    toast(error instanceof Error ? error.message : String(error), { tone: 'danger' })
+    revert(budgetDraftFrom(scope === 'project' ? data.project?.budgets : data.global?.budgets))
+  }
+}
+
+function BudgetFields(props: {
+  scope: 'project' | 'global'
+  draft: BudgetDraft
+  setDraft: (draft: BudgetDraft) => void
+  saved: boolean
+  disabled: boolean
+  paidOverage: boolean
+  data: RoutingPoliciesResponse
+  save: (next: RoutingPolicyConfig | null) => void
+  t: (key: string, vars?: Record<string, string | number>) => string
+}) {
+  const { scope, draft, setDraft, saved, disabled, paidOverage, data, save, t } = props
+  const prefix = `routing-${scope}`
+  const fields: Array<{ key: keyof BudgetDraft; label: string }> = [
+    { key: 'taskSoft', label: t('routing.settings.budgets.taskSoft') },
+    { key: 'taskHard', label: t('routing.settings.budgets.taskHard') },
+    { key: 'accountSoft', label: t('routing.settings.budgets.accountSoft') },
+    { key: 'accountHard', label: t('routing.settings.budgets.accountHard') },
+    { key: 'projectSoft', label: t('routing.settings.budgets.projectSoft') },
+    { key: 'projectHard', label: t('routing.settings.budgets.projectHard') },
+  ]
+  return (
+    <>
+      <FormRow
+        saved={saved}
+        stacked
+        label={t('routing.settings.budgets')}
+        description={t('routing.settings.budgetsHint')}
+      >
+        <div
+          data-slot={`${prefix}-budgets`}
+          className="grid w-full grid-cols-2 gap-2 sm:grid-cols-3"
+        >
+          {fields.map(({ key, label }) => (
+            <label key={key} className="flex flex-col gap-1 text-meta text-muted-foreground">
+              <span>{label}</span>
+              <input
+                id={`${prefix}-${key}`}
+                data-slot={`${prefix}-${key}`}
+                type="number"
+                min={0}
+                step="any"
+                inputMode="decimal"
+                disabled={disabled}
+                className="w-full rounded-md border border-border bg-background px-2 py-1.5 font-mono text-label text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                value={draft[key]}
+                aria-label={label}
+                onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}
+                onBlur={() => commitBudgets(draft, paidOverage, data, scope, save, setDraft)}
+                onKeyDown={(event) => {
+                  if (isCommitKey(event, false)) {
+                    event.preventDefault()
+                    commitBudgets(draft, paidOverage, data, scope, save, setDraft)
+                  }
+                }}
+              />
+            </label>
+          ))}
+        </div>
+      </FormRow>
+      <FormRow
+        htmlFor={`${prefix}-paid-overage`}
+        saved={saved}
+        label={t('routing.settings.paidOverage')}
+        description={t('routing.settings.paidOverageHint')}
+      >
+        <Switch
+          id={`${prefix}-paid-overage`}
+          data-slot={`${prefix}-paid-overage`}
+          checked={paidOverage}
+          disabled={disabled}
+          onCheckedChange={(next) => {
+            commitBudgets(draft, next, data, scope, save, setDraft)
+          }}
+        />
+      </FormRow>
+    </>
+  )
 }

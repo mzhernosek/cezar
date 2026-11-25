@@ -22,6 +22,11 @@ it('names the account-cap wait (ROUTE-206)', () => {
   expect(queueWaitLabel({ kind: 'account-cap' })).toBe('Waiting for a free slot on this account')
 })
 
+it('names the budget-cap wait (ROUTE-209)', () => {
+  expect(queueWaitLabel({ kind: 'budget-cap', scope: 'account' })).toBe('Waiting — account spend ceiling reached')
+  expect(queueWaitLabel({ kind: 'budget-cap', scope: 'project' })).toBe('Waiting — project spend ceiling reached')
+})
+
 it('uses the server zone carried with a reset reason at both default call sites', () => {
   expect(queueWaitLabel({ ...reason, timeZone: 'Europe/Warsaw' })).toBe('Waiting for usage limit reset · 18:30 · Europe/Warsaw')
 })

@@ -42,11 +42,13 @@ import { z } from 'zod';
 import type { TaskMetadata } from '@open-mercato/cezar-contract';
 import {
   routingAutoStrategySchema,
+  routingBudgetsSchema,
   routingConcurrencySchema,
   routingPolicyConfigSchema,
   routingPolicyTraceEntrySchema,
   routingResolutionSchema,
   routingStrategySchema,
+  type RoutingBudgets,
   type RoutingConcurrencyCaps,
   type RoutingPolicyConfig,
 } from '@open-mercato/cezar-contract';
@@ -54,6 +56,7 @@ import type { RunnerId } from '../core/agent-runner.ts';
 import { AGENT_MODELS_LOCKED_ERROR, agentModelsLocked } from '../core/agent-model-policy.ts';
 import { workspaceConfigPath } from '../paths.ts';
 import { atomicWriteJson, mergeWriteWorkspaceConfig, type WorkspaceConfig } from '../workspace/config.ts';
+import { mergeRoutingBudgets } from './budget-policy.ts';
 
 /**
  * The strategy set is the contract's own (TASK-101); the type is derived, never re-declared.
@@ -77,8 +80,8 @@ export function isAutoStrategy(strategy: RoutingStrategy | undefined): strategy 
  * Per-account concurrency caps (ROUTE-206). Definition lives in the contract so the HTTP
  * policies surface (UX-601) and the queue cannot disagree; re-exported here for callers.
  */
-export { routingConcurrencySchema, routingPolicyConfigSchema };
-export type { RoutingConcurrencyCaps, RoutingPolicyConfig };
+export { routingBudgetsSchema, routingConcurrencySchema, routingPolicyConfigSchema };
+export type { RoutingBudgets, RoutingConcurrencyCaps, RoutingPolicyConfig };
 
 /** The process-wide switch. Only the exact values `1`/`0` mean anything, like `CEZ_AGENT_MODELS_LOCKED`. */
 export const ROUTING_ENV = 'CEZ_ROUTING';
@@ -272,6 +275,17 @@ export function loadRoutingConcurrency({ repoRoot, env = process.env }: LoadRout
   const project = repoRoot ? readRoutingConfig(join(repoRoot, '.ai', 'cezar', 'config.json'))?.concurrency : undefined;
   if (!global && !project) return undefined;
   return { ...global, ...project };
+}
+
+/**
+ * The merged soft/hard spend ceilings the queue and task creation enforce (ROUTE-209).
+ * Project caps replace global ones wholesale; `paidOverage` stays off unless a layer sets
+ * an explicit `true`. Absent on both layers → uncapped (zero-config).
+ */
+export function loadRoutingBudgets({ repoRoot, env = process.env }: LoadRoutingPolicyOptions = {}): RoutingBudgets | undefined {
+  const global = readRoutingConfig(workspaceConfigPath(env))?.budgets;
+  const project = repoRoot ? readRoutingConfig(join(repoRoot, '.ai', 'cezar', 'config.json'))?.budgets : undefined;
+  return mergeRoutingBudgets(global, project);
 }
 
 function projectRoutingConfigPath(repoRoot: string): string {

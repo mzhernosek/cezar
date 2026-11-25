@@ -184,9 +184,20 @@ import { WorkspaceSemaphore, type AccountHolds } from '../workspace/semaphore.ts
 import { detectEnvironment, type BackendCheck } from '../core/backend-detect.ts';
 import { buildCapabilityRegistry } from '../routing/capability-registry.ts';
 import { accountCapFor, cooldownRetryAt } from '../routing/account-admission.ts';
+import {
+  admitBudget,
+  paidOverageEnabled,
+  resolveTaskHardBudgetUsd,
+  sumCommittedSpendUsd,
+} from '../routing/budget-policy.ts';
 import { appendRoutingDecision } from '../routing/decision-journal.ts';
 import { readStoredQuotaObservations } from '../routing/live-facts.ts';
-import { loadRoutingConcurrency, resolveRoutingPolicyFor, type RoutingResolution } from '../routing/policy.ts';
+import {
+  loadRoutingBudgets,
+  loadRoutingConcurrency,
+  resolveRoutingPolicyFor,
+  type RoutingResolution,
+} from '../routing/policy.ts';
 import { routeTask, type RouterCandidate } from '../routing/router.ts';
 import { classifyTaskByRules } from '../routing/task-classifier.ts';
 import { SecretStore } from '../workspace/secrets.ts';
@@ -2141,8 +2152,31 @@ export class RunManager {
     // holding it on the input — is what makes it survive: `execute()`, restart recovery and the
     // turn-end handlers all read the RECORD, and a tree whose root lost its `dispatch` on a
     // restart would be a tree with no root.
-    if (input.dispatch) this.store.updateRun(run.id, { dispatch: input.dispatch });
-    else if (input.dispatchIntent) this.store.updateRun(run.id, { dispatch: { rootRunId: run.id, intent: input.dispatchIntent } });
+    // ROUTE-209: seed `dispatch.budgetUsd` from `routing.budgets.taskUsd.hard` when the caller
+    // named no ceiling — soft caps never park; paid overage stays off unless the policy says so.
+    const routingBudgets = loadRoutingBudgets({ repoRoot: this.repoRoot });
+    const taskHardBudget = resolveTaskHardBudgetUsd({
+      explicitBudgetUsd: input.dispatch?.budgetUsd,
+      budgets: routingBudgets,
+    });
+    if (input.dispatch) {
+      this.store.updateRun(run.id, {
+        dispatch: {
+          ...input.dispatch,
+          ...(taskHardBudget !== undefined ? { budgetUsd: taskHardBudget } : {}),
+        },
+      });
+    } else if (input.dispatchIntent) {
+      this.store.updateRun(run.id, {
+        dispatch: {
+          rootRunId: run.id,
+          intent: input.dispatchIntent,
+          ...(taskHardBudget !== undefined ? { budgetUsd: taskHardBudget } : {}),
+        },
+      });
+    } else if (taskHardBudget !== undefined) {
+      this.store.updateRun(run.id, { dispatch: { rootRunId: run.id, budgetUsd: taskHardBudget } });
+    }
     // Initial pasted attachments must be visible while the run is still queued (#612),
     // and must survive a restart before a slot opens. Persist them before the job
     // enters `pendingJobs`; `hydrateQueuedInput` reconstructs their content blocks
@@ -2461,9 +2495,14 @@ export class RunManager {
         // ROUTE-206: per-account concurrency caps (`routing.concurrency`), enforced below
         // against the workspace-wide occupancy. Absent caps are the zero-config default.
         const routingCaps = this.queue.length > 0 ? loadRoutingConcurrency({ repoRoot: this.repoRoot }) : undefined;
+        // ROUTE-209: soft/hard spend ceilings (`routing.budgets`); paid overage stays off unless
+        // the policy sets an explicit true. Absent budgets keep today's uncapped path.
+        const routingBudgets = this.queue.length > 0 ? loadRoutingBudgets({ repoRoot: this.repoRoot }) : undefined;
         // Only pay for the config read when something is actually held or capped: a queued
         // record may name no runner, and then the account it would use is the configured default.
-        const defaultRunner = anyHold || routingCaps ? (await loadConfig(this.repoRoot)).defaultRunner : undefined;
+        const defaultRunner = anyHold || routingCaps || routingBudgets
+          ? (await loadConfig(this.repoRoot)).defaultRunner
+          : undefined;
         // TASK-104: the dependency index is worth a full scan only when some task
         // actually declared predecessors; a queue of legacy records skips it whole.
         const allRuns = this.queue.length > 0 ? this.store.listRuns() : [];
@@ -2491,6 +2530,11 @@ export class RunManager {
             const key = runAccountKey(queued, defaultRunner ?? 'claude', this.askingAccounts());
             const cap = accountCapFor(routingCaps, key);
             if (cap !== undefined && (this.semaphore.accountOccupancy().get(key) ?? 0) >= cap) return false;
+          }
+          // ROUTE-209: account/project hard spend — concurrent reservations already sit in
+          // `committedSpendUsd`; paid overage must be an explicit policy true to pass a hard cap.
+          if (queued && routingBudgets && this.budgetCapBlocks(queued, allRuns, routingBudgets, defaultRunner ?? 'claude')) {
+            return false;
           }
           // "Start now" goes over `maxParallel` on purpose, but a non-git root still runs one at a time.
           if (this.startNowRequested.has(id)) return repo !== null || this.busySlots() < 1;
@@ -4850,9 +4894,11 @@ export class RunManager {
   private applyQueueReasons(defaultRunner: RunnerId): void {
     const holds = this.semaphore.accountHolds();
     const runs = this.store.listRuns();
-    // ROUTE-206: the cap reason needs the caps and the live occupancy; read them only when
-    // something is actually queued (an idle list pays nothing).
-    const caps = runs.some((run) => run.status === 'queued') ? loadRoutingConcurrency({ repoRoot: this.repoRoot }) : undefined;
+    // ROUTE-206 / ROUTE-209: cap reasons need the caps and live occupancy/spend; read them
+    // only when something is actually queued (an idle list pays nothing).
+    const queued = runs.some((run) => run.status === 'queued');
+    const caps = queued ? loadRoutingConcurrency({ repoRoot: this.repoRoot }) : undefined;
+    const budgets = queued ? loadRoutingBudgets({ repoRoot: this.repoRoot }) : undefined;
     const occupancy = caps ? this.semaphore.accountOccupancy() : undefined;
     const now = Date.now();
     for (const run of runs) {
@@ -4860,14 +4906,50 @@ export class RunManager {
       const until = holds.deadlines?.get(key);
       const blockedUntil = run.routingDecision?.blockedUntil;
       const cap = caps ? accountCapFor(caps, key) : undefined;
+      const budgetBlock = run.status === 'queued' && budgets
+        ? this.budgetCapBlocks(run, runs, budgets, defaultRunner)
+        : undefined;
       const reason: RunRecord['queueWaitReason'] = run.status !== 'queued' ? undefined
         : blockedUntil && Date.parse(blockedUntil) > now
           ? { kind: 'usage-reset', until: blockedUntil, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }
         : until !== undefined ? { kind: 'usage-reset', until: new Date(until).toISOString(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }
         : holds.inFlight.has(key) && !resumeInFlight(run) ? { kind: 'account-resume' }
-        : cap !== undefined && (occupancy?.get(key) ?? 0) >= cap ? { kind: 'account-cap' } : undefined;
+        : cap !== undefined && (occupancy?.get(key) ?? 0) >= cap ? { kind: 'account-cap' }
+        : budgetBlock ? { kind: 'budget-cap', scope: budgetBlock } : undefined;
       if (JSON.stringify(reason) !== JSON.stringify(run.queueWaitReason)) this.store.updateRun(run.id, { queueWaitReason: reason });
     }
+  }
+
+  /**
+   * ROUTE-209: would starting this run push the account or project past a hard USD ceiling?
+   * In-flight siblings already reserve their ceilings via `committedSpendUsd`, so two concurrent
+   * children cannot silently overrun. Paid overage requires an explicit `paidOverage: true`.
+   */
+  private budgetCapBlocks(
+    run: RunRecord,
+    runs: readonly RunRecord[],
+    budgets: NonNullable<ReturnType<typeof loadRoutingBudgets>>,
+    defaultRunner: RunnerId,
+  ): 'account' | 'project' | undefined {
+    const paid = paidOverageEnabled(budgets);
+    const additional = run.dispatch?.budgetUsd ?? budgets.taskUsd?.hard ?? 0;
+    if (budgets.projectUsd) {
+      const spent = sumCommittedSpendUsd(runs, (other) => other.id !== run.id);
+      if (!admitBudget({ spent, additional, cap: budgets.projectUsd, paidOverage: paid }).admitted) {
+        return 'project';
+      }
+    }
+    if (budgets.accountUsd) {
+      const key = runAccountKey(run, defaultRunner, this.askingAccounts());
+      const spent = sumCommittedSpendUsd(
+        runs,
+        (other) => other.id !== run.id && runAccountKey(other, defaultRunner, this.askingAccounts()) === key,
+      );
+      if (!admitBudget({ spent, additional, cap: budgets.accountUsd, paidOverage: paid }).admitted) {
+        return 'account';
+      }
+    }
+    return undefined;
   }
 
   accountHolds(now = Date.now()): AccountHolds {

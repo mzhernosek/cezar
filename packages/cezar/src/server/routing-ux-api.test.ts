@@ -93,6 +93,39 @@ describe('UX-601 routing policies and decisions HTTP', () => {
     expect(await reload.json()).toEqual(afterPut);
   });
 
+  it('PUT /routing/policies persists soft/hard budgets with paidOverage defaulting off (ROUTE-209)', async () => {
+    const put = await apiRequest(app, '/api/v1/routing/policies', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        project: {
+          enabled: true,
+          budgets: {
+            taskUsd: { soft: 2, hard: 5 },
+            accountUsd: { hard: 20 },
+            paidOverage: true,
+          },
+        },
+      }),
+    });
+    expect(put.status).toBe(200);
+    const body = (await put.json()) as { project?: { budgets?: unknown } };
+    expect(body.project?.budgets).toEqual({
+      taskUsd: { soft: 2, hard: 5 },
+      accountUsd: { hard: 20 },
+      paidOverage: true,
+    });
+
+    const refused = await apiRequest(app, '/api/v1/routing/policies', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        project: { budgets: { taskUsd: { soft: 10, hard: 5 } } },
+      }),
+    });
+    expect(refused.status).toBe(400);
+  });
+
   it('PUT refuses an empty body and preserves unrelated project config keys', async () => {
     writeFileSync(join(root, '.ai/cezar/config.json'), JSON.stringify({ baseBranch: 'develop', routing: { enabled: true } }), 'utf8');
 

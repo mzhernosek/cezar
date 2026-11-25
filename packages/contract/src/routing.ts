@@ -262,6 +262,35 @@ export const routingConcurrencySchema = z.record(z.string().min(1), z.number().i
 export type RoutingConcurrencyCaps = z.infer<typeof routingConcurrencySchema>;
 
 /**
+ * One soft/hard USD ceiling (ROUTE-209). Soft warns / prefers other candidates; hard refuses
+ * unless `paidOverage` is explicitly true. Absent soft or hard = that side is uncapped.
+ */
+export const routingBudgetCapSchema = z
+  .object({
+    soft: z.number().positive().max(100_000).optional(),
+    hard: z.number().positive().max(100_000).optional(),
+  })
+  .refine(
+    (value) => value.soft === undefined || value.hard === undefined || value.soft <= value.hard,
+    { message: 'soft budget must be ≤ hard budget' },
+  );
+export type RoutingBudgetCap = z.infer<typeof routingBudgetCapSchema>;
+
+/**
+ * Spend ceilings the router and the queue enforce (ROUTE-209 / FR-205).
+ * Omit the whole object — or any nested cap — for today's uncapped behavior.
+ * `paidOverage` defaults OFF: a hard ceiling is absolute until the admin sets `true`.
+ */
+export const routingBudgetsSchema = z.object({
+  taskUsd: routingBudgetCapSchema.optional(),
+  accountUsd: routingBudgetCapSchema.optional(),
+  projectUsd: routingBudgetCapSchema.optional(),
+  /** Explicit opt-in to continue past a hard USD ceiling. Absent / false = refuse. */
+  paidOverage: z.boolean().optional(),
+});
+export type RoutingBudgets = z.infer<typeof routingBudgetsSchema>;
+
+/**
  * The optional `routing` key of either config file (ROUTE-203 / UX-601).
  * Closed on the wire: unknown keys are ignored at the boundary (file readers only need the
  * known fields; a passthrough index signature would make the HTTP response "wider" than the
@@ -271,9 +300,10 @@ export const routingPolicyConfigSchema = z.object({
   enabled: z.boolean().optional(),
   strategy: routingStrategySchema.optional(),
   concurrency: routingConcurrencySchema.optional(),
+  /** ROUTE-209 — soft/hard spend caps and the paid-overage switch (default off). */
+  budgets: routingBudgetsSchema.optional(),
 });
 export type RoutingPolicyConfig = z.infer<typeof routingPolicyConfigSchema>;
-
 /**
  * GET /routing/policies (UX-601) — the layers Settings edits, plus the env hard switch and the
  * effective resolution WITHOUT a task (so the page can say "on/off here" before a simulate).

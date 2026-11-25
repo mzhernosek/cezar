@@ -80,6 +80,18 @@ export const ru: MessageCatalog = {
   'routing.settings.concurrency': 'Лимиты параллельности',
   'routing.settings.concurrencyHint':
     'По одной строке: backend=N или backend:accountId=N. Пусто — без лимита.',
+  'routing.settings.budgets': 'Потолки расходов (USD)',
+  'routing.settings.budgetsHint':
+    'Необязательные soft/hard лимиты на задачу, аккаунт и проект. Soft предупреждает; hard блокирует очередь. Пусто — без лимита.',
+  'routing.settings.budgets.taskSoft': 'Задача soft',
+  'routing.settings.budgets.taskHard': 'Задача hard',
+  'routing.settings.budgets.accountSoft': 'Аккаунт soft',
+  'routing.settings.budgets.accountHard': 'Аккаунт hard',
+  'routing.settings.budgets.projectSoft': 'Проект soft',
+  'routing.settings.budgets.projectHard': 'Проект hard',
+  'routing.settings.paidOverage': 'Разрешить платный overage',
+  'routing.settings.paidOverageHint':
+    'По умолчанию выкл. Когда вкл., hard USD-потолок можно превысить (явный платный путь). Конкурентные дети по-прежнему не могут вырезать больше, чем зарезервировал родитель.',
   'routing.settings.effective': 'Сейчас действует',
   'routing.settings.effective.auto': 'Auto · {strategy}',
   'routing.settings.effective.off': 'Выкл.',

@@ -131,4 +131,12 @@ describe('Settings → Routing', () => {
     renderSection()
     await waitFor(() => expect(document.querySelector('[data-slot="routing-settings-error"]')).not.toBeNull())
   })
+
+  it('PUTs paid overage only when explicitly enabled (ROUTE-209)', async () => {
+    renderSection()
+    await waitFor(() => expect(document.querySelector('[data-slot="routing-project-paid-overage"]')).not.toBeNull())
+    fireEvent.click(document.querySelector('[data-slot="routing-project-paid-overage"]')!)
+    await waitFor(() => expect(puts.length).toBe(1))
+    expect(puts[0]?.body).toEqual({ project: { budgets: { paidOverage: true } } })
+  })
 })

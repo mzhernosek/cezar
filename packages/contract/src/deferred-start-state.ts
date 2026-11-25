@@ -36,5 +36,10 @@ export const queueWaitReasonSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('account-resume') }),
   /** ROUTE-206: the run's account is at its routing concurrency cap; it starts when a slot frees. */
   z.object({ kind: z.literal('account-cap') }),
+  /**
+   * ROUTE-209: the account or project hard spend ceiling is reached (and paid overage is off).
+   * Raises only when the admin lifts the cap or enables `routing.budgets.paidOverage`.
+   */
+  z.object({ kind: z.literal('budget-cap'), scope: z.enum(['account', 'project']) }),
 ]);
 export type QueueWaitReason = z.infer<typeof queueWaitReasonSchema>;
