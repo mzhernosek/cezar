@@ -1,5 +1,9 @@
 import { Hono } from 'hono';
 import {
+  analyticsExportQuerySchema,
+  analyticsExportResponseSchema,
+  analyticsReportQuerySchema,
+  analyticsReportSchema,
   dashboardOverviewQuerySchema,
   dashboardAutomationsQuerySchema,
   type DashboardTaskRow,
@@ -110,6 +114,25 @@ export function dashboardRoutes(
       '/workspace/dashboard/insights',
       queryZodValidator(dashboardInsightsQuerySchema),
       async (c) => c.json(await reader.insights(c.req.valid('query'), visibility)),
+    )
+    // OPS-803 — task/reviewer/cost analytics; project filter must be in the reader's allowlist.
+    .get(
+      '/workspace/analytics',
+      queryZodValidator(analyticsReportQuerySchema),
+      async (c) => {
+        const result = await reader.analytics(c.req.valid('query'), visibility);
+        if (!result.ok) return c.json({ error: result.error }, result.status);
+        return c.json(analyticsReportSchema.parse(result.report));
+      },
+    )
+    .get(
+      '/workspace/analytics/export',
+      queryZodValidator(analyticsExportQuerySchema),
+      async (c) => {
+        const result = await reader.analyticsExport(c.req.valid('query'), visibility);
+        if (!result.ok) return c.json({ error: result.error }, result.status);
+        return c.json(analyticsExportResponseSchema.parse(result.export));
+      },
     )
     .get('/workspace/dashboard/telemetry', async (c) => c.json(await reader.telemetry()))
     .get('/workspace/dashboard/feed', queryZodValidator(dashboardFeedQuerySchema), async (c) => {

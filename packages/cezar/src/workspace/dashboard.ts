@@ -5,7 +5,14 @@ import {
   projectInsightRow,
   type InsightRow,
 } from './dashboard-insights.ts';
-import type { DashboardInsightsQuery, DashboardOverviewQuery } from '@open-mercato/cezar-contract';
+import type {
+  AnalyticsExportFormat,
+  AnalyticsExportResponse,
+  AnalyticsReport,
+  AnalyticsReportQuery,
+  DashboardInsightsQuery,
+  DashboardOverviewQuery,
+} from '@open-mercato/cezar-contract';
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -30,6 +37,18 @@ import {
   projectCostTask,
   type CostVisibility,
 } from './dashboard-costs.ts';
+import {
+  buildAnalyticsReport,
+  projectAnalyticsTaskRow,
+  resolveAnalyticsScope,
+  type AnalyticsReviewRow,
+  type AnalyticsTaskRow,
+} from '../ops/analytics.ts';
+import { exportAnalyticsReport } from '../ops/analytics-export.ts';
+import {
+  readReviewAnalyticsSummaries,
+  reviewSummariesToAnalyticsRows,
+} from '../ops/review-analytics-journal.ts';
 import { currentTimedUsage } from '../core/process-usage.ts';
 import { lastActivityAt, readRunIndexDiagnostic } from '../runs/run-index.ts';
 import type { RunStore } from '../runs/store.ts';
@@ -41,6 +60,8 @@ type Projection = {
   rows: DashboardTaskRow[];
   costRows: DashboardCostTask[];
   insightRows: InsightRow[];
+  analyticsTaskRows: AnalyticsTaskRow[];
+  analyticsReviewRows: AnalyticsReviewRow[];
   coverage: DashboardCoverage;
   projects: Project[];
 };
@@ -50,6 +71,8 @@ type Cached = {
   rows: DashboardTaskRow[];
   costRows: DashboardCostTask[];
   insightRows: InsightRow[];
+  analyticsTaskRows: AnalyticsTaskRow[];
+  analyticsReviewRows: AnalyticsReviewRow[];
   coverage: DashboardCoverage['projects'][number];
   builtAt: number;
 };
@@ -214,6 +237,8 @@ export class DashboardReader {
     const rows: DashboardTaskRow[] = [];
     const costRows: DashboardCostTask[] = [];
     const insightRows: InsightRow[] = [];
+    const analyticsTaskRows: AnalyticsTaskRow[] = [];
+    const analyticsReviewRows: AnalyticsReviewRow[] = [];
     const coverage: DashboardCoverage = { projects: [] };
     for (const project of projects) {
       let identity: string;
@@ -283,11 +308,20 @@ export class DashboardReader {
           if (parsed.success) slim.push(parsed.data);
           else omitted++;
         }
+        const dataDir = join(project.root, '.ai/cezar');
         cached = {
           identity,
           rows: slim,
           costRows: diagnostic.runs.map((run) => projectCostTask(project.id, run)),
           insightRows: diagnostic.runs.map((run) => projectInsightRow(project.id, run)),
+          analyticsTaskRows: diagnostic.runs.map((run) => projectAnalyticsTaskRow(project.id, run)),
+          // OPS-803: allowlisted review summaries only (no finding prose).
+          analyticsReviewRows: reviewSummariesToAnalyticsRows(
+            readReviewAnalyticsSummaries(dataDir).map((summary) => ({
+              ...summary,
+              projectId: project.id,
+            })),
+          ),
           builtAt: this.now(),
           coverage: {
             projectId: project.id,
@@ -310,9 +344,20 @@ export class DashboardReader {
       rows.push(...cached.rows);
       costRows.push(...cached.costRows);
       insightRows.push(...cached.insightRows);
+      analyticsTaskRows.push(...cached.analyticsTaskRows);
+      analyticsReviewRows.push(...cached.analyticsReviewRows);
       coverage.projects.push(cached.coverage);
     }
-    return { generation, rows, costRows, insightRows, coverage, projects };
+    return {
+      generation,
+      rows,
+      costRows,
+      insightRows,
+      analyticsTaskRows,
+      analyticsReviewRows,
+      coverage,
+      projects,
+    };
   }
 
   async costs(query: DashboardCostsQuery, policy: CostVisibility | (() => CostVisibility)) {
@@ -349,6 +394,66 @@ export class DashboardReader {
       visibility,
       this.now(),
     );
+  }
+
+  /**
+   * OPS-803 — task/reviewer/cost analytics for the projects this reader may see.
+   * A requested project outside the allowlist is refused (never silently widened).
+   */
+  async analytics(
+    query: AnalyticsReportQuery,
+    policy: CostVisibility | (() => CostVisibility),
+  ): Promise<
+    | { ok: true; report: AnalyticsReport }
+    | { ok: false; status: 403; error: string; report?: undefined }
+  > {
+    let projection = await this.projection();
+    while (projection.generation !== this.generation) projection = await this.projection();
+    this.ensureActive();
+    const visibility = typeof policy === 'function' ? policy() : policy;
+    const allowedProjectIds = projection.projects.map((p) => p.id);
+    const resolved = resolveAnalyticsScope({
+      allowedProjectIds,
+      ...(query.projectId ? { requestedProjectId: query.projectId } : {}),
+    });
+    if (!resolved.ok) {
+      return { ok: false, status: 403, error: resolved.reason };
+    }
+    return {
+      ok: true,
+      report: buildAnalyticsReport({
+        tasks: projection.analyticsTaskRows,
+        reviews: projection.analyticsReviewRows,
+        coverage: projection.coverage,
+        query,
+        visibility,
+        scope: resolved.scope,
+        projectIds: resolved.projectIds,
+        at: this.now(),
+      }),
+    };
+  }
+
+  /** OPS-803 — JSON/CSV export of the same scoped analytics report. */
+  async analyticsExport(
+    query: AnalyticsReportQuery & { format?: AnalyticsExportFormat },
+    policy: CostVisibility | (() => CostVisibility),
+  ): Promise<
+    | { ok: true; export: AnalyticsExportResponse }
+    | { ok: false; status: 403; error: string }
+  > {
+    const result = await this.analytics(query, policy);
+    if (!result.ok) return result;
+    const exported = exportAnalyticsReport(result.report, { format: query.format ?? 'json' });
+    return {
+      ok: true,
+      export: {
+        format: exported.format,
+        body: exported.body,
+        count: exported.count,
+        report: exported.report,
+      },
+    };
   }
 
   async snapshot(): Promise<DashboardSnapshot> {

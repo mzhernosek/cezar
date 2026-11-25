@@ -62,6 +62,8 @@ export const DATA_GITIGNORE_ENTRIES = [
   // OPS-801 audit trail + side-effect recovery ledger (PR/merge/release intents).
   'audit-journal.ndjson',
   'side-effects.ndjson',
+  // OPS-803 allowlisted AI-review summaries for analytics (counts / independence only).
+  'review-analytics.ndjson',
   // REL-501 Release Candidate snapshots (SHA, refs, risk, migrations, PR diff).
   'releases.json',
   'releases.json.tmp',
