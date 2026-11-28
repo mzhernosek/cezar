@@ -1,7 +1,6 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -16,6 +15,7 @@ import {
   OpencodeServerRunner,
   SERVER_PORT_ATTEMPTS,
   SERVER_START_MAX_MS,
+  SERVER_START_TIMEOUT_MS,
   TURN_IDLE_GRACE_MS,
   opencodePermissionReply,
   permissionAnswer,
@@ -370,6 +370,29 @@ describe('opencode serve startup', () => {
     expect(events.filter((e) => e.type === 'note')).toHaveLength(1);
   });
 
+  // waitForServerUrl / spawnServer seed from exitCode like trackChildExit —
+  // without that, an instant death under a saturated loop missed once('exit')
+  // and left session.result awaiting an `exited` that never settled.
+  it('settles when the child is already dead before exit listeners arm', async () => {
+    spawnHook.override = () => {
+      const child = silentChild();
+      // exitCode set, no exit/close emit — only the seed path can see it.
+      Object.assign(child, { exitCode: 1 });
+      return child;
+    };
+    const events: AgentEvent[] = [];
+    const started = Date.now();
+    const session = new OpencodeServerRunner({ bin: 'opencode', timeoutMs: 0 }).startSession(
+      { userPrompt: 'do it', cwd: process.cwd() },
+      (event) => events.push(event),
+    );
+    await session.result;
+    expect(Date.now() - started).toBeLessThan(SERVER_START_TIMEOUT_MS);
+    expect(events.filter((e) => e.type === 'error')).toEqual([
+      { type: 'error', message: 'opencode: opencode serve exited before it started listening (exit code 1)' },
+    ]);
+  });
+
   // The message is a telemetry group key, so it never carries the elapsed time.
   it('fails with one fixed message when the server prints and then goes silent', async () => {
     const child = silentChild();
@@ -516,6 +539,7 @@ describe('#897 a turn that outlives its prompt POST', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    spawnHook.override = null;
   });
 
   function record(): { events: AgentEvent[]; onEvent: (e: AgentEvent) => void } {
@@ -624,23 +648,38 @@ describe('#897 a turn that outlives its prompt POST', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   }, 30_000);
 
-  // The random port is in the OS ephemeral range, so it can already be taken (release 0.16.1 CI).
+  // The random port is in the OS ephemeral range, so it can already be taken
+  // (release 0.16.1 CI). Drive the lost-port path with a fake first child —
+  // a real binder+probe under a saturated suite burned SERVER_START_TIMEOUT
+  // and the it-timeout before listen() could respawn (#897 flake).
   it('respawns on a fresh port when the random one is already taken', async () => {
-    const blocker = createServer();
-    let taken = 0;
-    for (let p = 40000 + Math.floor(Math.random() * 19000); !taken; p += 1) {
-      taken = await new Promise<number>((resolve) => {
-        blocker.once('error', () => resolve(0));
-        blocker.listen(p, '127.0.0.1', () => resolve(p));
-      });
-    }
+    let spawns = 0;
+    const ports: string[] = [];
+    spawnHook.override = (file, args, options) => {
+      ports.push(String((args as string[]).at(-1)));
+      spawns += 1;
+      if (spawns === 1) {
+        const child = Object.assign(new EventEmitter(), {
+          stdin: new PassThrough(),
+          stdout: new PassThrough(),
+          stderr: new PassThrough(),
+          exitCode: null as number | null,
+          signalCode: null as NodeJS.Signals | null,
+          killed: false,
+          pid: 5152,
+          kill: () => true,
+        }) as unknown as ChildProcessWithoutNullStreams;
+        setTimeout(() => {
+          (child.stderr as PassThrough).end('Error: Unexpected error\n\nServeError\n');
+          Object.assign(child, { exitCode: 1 });
+          child.emit('exit', 1, null);
+          child.emit('close', 1, null);
+        }, 5);
+        return child;
+      }
+      return spawnHook.actual!(file, args, options);
+    };
     try {
-      vi.spyOn(Math, 'random').mockReturnValueOnce((taken - 40000 + 0.5) / 20000);
-      const ports: string[] = [];
-      spawnHook.override = (file, args, options) => {
-        ports.push(String((args as string[]).at(-1)));
-        return spawnHook.actual!(file, args, options);
-      };
       const runner = new OpencodeServerRunner({ bin: mockBin, timeoutMs: 60_000 });
       const { events, onEvent } = record();
       const session = runner.startSession({ userPrompt: 'check the tree', cwd: process.cwd() }, onEvent, {
@@ -649,14 +688,12 @@ describe('#897 a turn that outlives its prompt POST', () => {
       await session.result;
 
       expect(ports).toHaveLength(2);
-      expect(ports[0]).toBe(String(taken));
-      expect(ports[1]).not.toBe(String(taken));
+      expect(ports[0]).not.toBe(ports[1]);
       expect(notes(events)).toEqual([]);
       expect(errors(events)).toEqual([]);
       expect(types(events)).toContain('turn-end');
     } finally {
       spawnHook.override = null;
-      await new Promise((resolve) => blocker.close(resolve));
     }
   }, 30_000);
 

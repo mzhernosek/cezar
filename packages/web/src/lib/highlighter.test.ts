@@ -14,12 +14,11 @@ import {
  * actual highlighter — no stubbing. The first `highlight` call cold-boots the core through the
  * same dynamic imports the browser uses.
  *
- * Every test that asserts FULL tokenization passes `tokenizeTimeLimit: 0`: Shiki's per-line
- * budget is wall-clock (default 500ms), and under full-suite parallelism the cold TS grammar's
- * lazy regex compilation can exceed it on a contended CPU — Shiki then stops mid-line and the
- * tail comes back plain, failing the color assertions on a machine-load coin flip. Disabling
- * the budget makes deterministic input → deterministic output; the app path keeps the default
- * on purpose (degrading a pathological line beats wedging the main thread).
+ * `test-setup.ts` sets the default budget to `0` for the whole web suite (settled markdown
+ * snapshots share this singleton through Streamdown and cannot pass options). Calls here that
+ * assert FULL tokenization still pass `tokenizeTimeLimit: 0` explicitly; the valve test passes
+ * a negative limit. The app path keeps the 500ms default on purpose — degrading a pathological
+ * line beats wedging the main thread.
  */
 const NO_BUDGET = { tokenizeTimeLimit: 0 }
 

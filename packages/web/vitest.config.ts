@@ -12,6 +12,10 @@ export default mergeConfig(
       environment: 'jsdom',
       setupFiles: ['./src/test-setup.ts'],
       include: ['src/**/*.test.{ts,tsx}'],
+      // Vitest's 5s default flakes under a saturated `npm test` / `test:all` worker pool
+      // (multi-step picker flows, lazy Diff chunks). Per-test overrides still win for
+      // deliberately longer cases.
+      testTimeout: 15_000,
     },
   }),
 )

@@ -444,7 +444,11 @@ class OpencodeSession implements AgentSession {
     this.exited = new Promise<void>((resolve) => {
       resolveExit = resolve;
     });
-    this.closed = new Promise<void>((resolve) => child.once('close', () => resolve()));
+    let resolveClosed!: () => void;
+    this.closed = new Promise<void>((resolve) => {
+      resolveClosed = resolve;
+    });
+    child.once('close', () => resolveClosed());
     // A server that is gone will never send `session.idle`, so the turn ends
     // here rather than waiting for a signal that cannot arrive.
     const gone = () => {
@@ -453,6 +457,12 @@ class OpencodeSession implements AgentSession {
     };
     child.once('exit', gone);
     child.once('close', gone);
+    // Seed like trackChildExit / waitForServerUrl: an exit that already fired
+    // must not leave `exited`/`closed` pending (session.result awaits both).
+    if (child.exitCode != null || child.signalCode != null) {
+      gone();
+      resolveClosed();
+    }
 
     const stderrChunks: string[] = [];
     this.stderrChunks = stderrChunks;
@@ -570,6 +580,12 @@ class OpencodeSession implements AgentSession {
       this.child.stdout.on('data', onData);
       this.child.stderr.on('data', onData);
       this.child.once('exit', onExit);
+      // Same seed as trackChildExit: a child that died before this listener
+      // was armed (saturated event loop, instant EADDRINUSE) must not burn
+      // SERVER_START_TIMEOUT_MS of silence before listen() can respawn.
+      if (this.child.exitCode != null || this.child.signalCode != null) {
+        onExit(this.child.exitCode, this.child.signalCode);
+      }
     });
   }
 

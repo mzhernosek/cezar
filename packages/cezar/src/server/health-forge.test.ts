@@ -161,8 +161,19 @@ describe('GET /api/v1/health — forge + capabilities', () => {
     expect(body.forge).toEqual({ kind: 'github', available: true });
   });
 
-  it('reports forge:null for a non-GitHub remote', async () => {
-    initRepo('git@gitlab.com:acme/demo.git');
+  // OPS-805: gitlab.com / gitea.com / codeberg.org are first-class forges — not forge:null.
+  it.each([
+    ['gitlab', 'git@gitlab.com:acme/demo.git'],
+    ['gitea', 'https://gitea.com/acme/demo.git'],
+    ['gitea', 'https://codeberg.org/acme/demo.git'],
+  ] as const)('reports the %s forge for %s', async (kind, remote) => {
+    initRepo(remote);
+    const body = await health();
+    expect(body.forge).toEqual({ kind, available: true });
+  });
+
+  it('reports forge:null for an unknown-host remote', async () => {
+    initRepo('git@git.example.com:acme/demo.git');
     const body = await health();
     expect(body.forge).toBeNull();
   });

@@ -152,6 +152,10 @@ function saveScheduleRecovery(key: string, request: DeferredCreateInput | null) 
     else sessionStorage.removeItem(key)
   } catch { /* memory still retains the frozen request */ }
 }
+/** Test-only: a timed-out recovery case must not leave the in-memory freeze for the next mount. */
+export function resetPendingSchedules() {
+  pendingSchedules.clear()
+}
 
 /** The last segment of a repo path — the project's name when the registry has not answered. */
 function basename(path: string | undefined): string | undefined {

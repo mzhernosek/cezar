@@ -18,7 +18,7 @@ import type {
 import { resetToasts, Toaster } from '@/components/ui/toaster'
 
 import { readDraft, resetDraft, writeDraft } from './new-task-draft'
-import { NewTaskRoute } from './new-task'
+import { NewTaskRoute, resetPendingSchedules } from './new-task'
 
 /**
  * The /new screen against a mocked API: picker data flows (runner hidden on single-backend
@@ -47,6 +47,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   resetToasts()
+  resetPendingSchedules()
+  sessionStorage.clear()
   vi.unstubAllGlobals()
 })
 
@@ -2659,6 +2661,9 @@ it('gates scheduling while unchecked, checking, unavailable and changed, includi
 
 
 describe('lost schedule response recovery', () => {
+  // Schedule → lose response → mutate → recover (and a second recover for disabled/retry).
+  // Under a saturated `test:all` pool the cumulative waits exceed the 15s web default
+  // before any single asyncUtilTimeout fires — disabled-replay is the longest path.
   it.each(['preview', 'settings', 'now', 'remount', 'retry-error', 'server-error', 'disabled-replay'])('replays only the frozen creation after changing %s', async (change) => {
     let revision = 'r1'
     serve({ health: { ...HEALTH, capabilities: { ...HEALTH.capabilities, automations: true } },
@@ -2692,7 +2697,7 @@ describe('lost schedule response recovery', () => {
     await openScheduleMenu()
     await waitFor(() => expect((screen.getByLabelText('After usage limit resets') as HTMLInputElement).disabled).toBe(false))
     fireEvent.click(screen.getByLabelText('After usage limit resets'))
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Schedule task' }) as HTMLButtonElement).disabled).toBe(false), { timeout: 3000 })
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Schedule task' }) as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(screen.getByRole('button', { name: 'Schedule task' }))
     await screen.findByRole('button', { name: 'Recover original schedule' })
     await waitFor(() => expect(textarea().value).toBe('Original task'))
@@ -2714,7 +2719,7 @@ describe('lost schedule response recovery', () => {
     else {
       // Changed settings (or a fresh mount) re-check by themselves; otherwise the user refreshes.
       if (change !== 'settings' && change !== 'remount') fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }))
-      await waitFor(() => expect(requests.filter(r => r.url.endsWith('/preview')).length).toBe(2), { timeout: 3000 })
+      await waitFor(() => expect(requests.filter(r => r.url.endsWith('/preview')).length).toBe(2))
     }
     expect((screen.getByRole('button', { name: change === 'now' ? 'Start task' : 'Schedule task' }) as HTMLButtonElement).disabled).toBe(true)
     fireEvent.keyDown(textarea(), { key: 'Enter', ctrlKey: true })
@@ -2733,7 +2738,7 @@ describe('lost schedule response recovery', () => {
     if (change === 'settings') expect(readDraft().text).toBe('Changed task')
     expect(accepted.size).toBe(1)
     expect(postedBody()).toBeUndefined()
-  })
+  }, 30_000)
 })
 
 it.each([
@@ -2877,6 +2882,7 @@ describe('the composer asks one question (design Proposal 5)', () => {
     expect(panel.getAttribute('data-align')).toBe('start')
     expect(panel.querySelector('[data-slot="composer-options-eyebrow"]')?.textContent).toBe('Options · remembered for repo')
     const rowOf = (id: string) => panel.querySelector(`[data-option="${id}"]`) as HTMLElement | null
+    expect(rowOf('routing')).not.toBeNull()
     expect(rowOf('source')?.querySelector('[data-slot="source-pill"]')).not.toBeNull()
     expect(rowOf('variants')?.querySelector('[data-slot="variants-pill"]')).not.toBeNull()
     expect(rowOf('engine')?.querySelector('[data-slot="runner-pill"]')).not.toBeNull()
@@ -2889,7 +2895,7 @@ describe('the composer asks one question (design Proposal 5)', () => {
     expect(screen.getByRole('button', { name: 'Reset to defaults' })).toBeTruthy()
     // The labels name the setting, the pills carry only the value.
     expect([...panel.querySelectorAll('[data-option] > span:first-child')].map((el) => el.textContent)).toEqual([
-      'Skill · workflow', 'Variants', 'Agent · model', 'Isolation', 'Mode', 'Follow-ups', 'Base branch', 'Start',
+      'Routing', 'Skill · workflow', 'Variants', 'Agent · model', 'Isolation', 'Mode', 'Follow-ups', 'Base branch', 'Start',
     ])
     // Escape closes it and hands focus back to the trigger.
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
@@ -2933,11 +2939,23 @@ describe('the composer asks one question (design Proposal 5)', () => {
     await openOptions()
     await pickPill('variants-pill', '×2')
     await pickPill('mode-pill', 'autonomous')
-    await waitFor(() => expect(readDraft()).toMatchObject({ variants: 2, autonomous: true }))
+    await pickPill('routing-mode-pill', 'Auto')
+    await waitFor(() => expect(readDraft()).toMatchObject({ variants: 2, autonomous: true, routingMode: 'auto' }))
     fireEvent.click(screen.getByRole('button', { name: 'Reset to defaults' }))
     await waitFor(() => expect(document.querySelector('[data-slot="variants-pill"]')?.textContent).toBe('×1'))
     expect(modePill()?.textContent).toBe('supervised')
-    expect(readDraft()).toMatchObject({ text: 'keep me', variants: 1, autonomous: null, source: null })
+    expect(document.querySelector('[data-slot="routing-mode-pill"]')?.textContent).toBe('Manual')
+    expect(readDraft()).toMatchObject({
+      text: 'keep me',
+      variants: 1,
+      autonomous: null,
+      source: null,
+      routingMode: null,
+      routingStrategy: null,
+      riskOverride: null,
+      acceptanceCriteria: [],
+      taskBaseBranch: null,
+    })
     expect(textarea().value).toBe('keep me')
   })
 
@@ -2991,6 +3009,25 @@ describe('carried-over options are visible without opening Options', () => {
     expect(optionsPanel()).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '×3 variants — change in Options' }))
     await waitFor(() => expect(optionsPanel()).not.toBeNull())
+  })
+
+  it('a carried-over Auto routing pick shows beside Options without opening the panel', async () => {
+    writeDraft({
+      ...readDraft(),
+      routingMode: 'auto',
+      routingStrategy: 'quality',
+      riskOverride: 'low',
+      acceptanceCriteria: ['passes typecheck'],
+      taskBaseBranch: 'develop',
+    })
+    serve()
+    renderNewTask()
+    await pillReady()
+    await waitFor(() =>
+      expect(summary()?.textContent).toBe('routing quality·risk low·1 criterion·base develop'),
+    )
+    expect(trigger().hasAttribute('data-modified')).toBe(true)
+    expect(optionsPanel()).toBeNull()
   })
 
   it('the interactive-skill hint shows under the composer with Options closed', async () => {

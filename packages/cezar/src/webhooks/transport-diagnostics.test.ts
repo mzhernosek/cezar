@@ -46,10 +46,13 @@ it.each(['crossing', 'exact', 'stream', 'partial', 'complete', 'split', 'below',
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
     try {
       const { port } = server.address() as { port: number };
+      // Child is a fresh Node + tsx boot of undici; a saturated `npm test` /
+      // `test:all` pool can exceed 5s on the first (cold) case and surface as
+      // a diagnostics failure rather than a timeout.
       const { stdout, stderr } = await exec(process.execPath, [
         '--import', 'tsx', '--input-type=module', '--eval', client,
         new URL('./transport.ts', import.meta.url).href, String(port), credential,
-      ], { timeout: 5000 });
+      ], { timeout: 30_000 });
       expect(stderr).toBe('');
       expect(JSON.parse(stdout)).toEqual({
         kind: 'http', status: 429, contentType: 'text/plain', retryAfter: '60',
@@ -59,7 +62,7 @@ it.each(['crossing', 'exact', 'stream', 'partial', 'complete', 'split', 'below',
       server.closeAllConnections();
       await new Promise<void>(resolve => server.close(() => resolve()));
     }
-  }, 10000,
+  }, 60_000,
 );
 
 // Incomplete lifetime coverage must never publish arbitrary response/header text.

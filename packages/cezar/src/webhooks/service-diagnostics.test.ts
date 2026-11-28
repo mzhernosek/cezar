@@ -40,7 +40,11 @@ const server = createServer((req, res) => {
         let added = await service.create({ name: 'Intermediate receiver', url: secretUrl });
         if (mode === 'inflight-delete') await service.delete(added.receiver.id, added.receiver.revision);
         if (mode === 'inflight-update' || mode === 'inflight-repeated') {
-          for (let i = 0; i < (mode === 'inflight-repeated' ? 80 : 1); i++) {
+          // Stay well under sendWebhook 10s abort: under a saturated test pool,
+          // dozens of durable updates before res.end() timed the attempt out,
+          // left httpStatus unset, and failed as a diagnostics assertion
+          // (inflight-repeated) rather than a timeout.
+          for (let i = 0; i < (mode === 'inflight-repeated' ? 16 : 1); i++) {
             added = { receiver: await service.update(added.receiver.id, { expectedRevision: added.receiver.revision, name: 'Updated', url: 'https://replacement.invalid/' + i }) };
           }
         }

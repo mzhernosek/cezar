@@ -198,6 +198,9 @@ function renderAt(entry: string, projectId?: string) {
 
 // ---- changes ----------------------------------------------------------------------------------
 
+/** The diff engine is a lazy chunk; its first import in a busy test worker can exceed the 1s default. */
+const COLD_LOAD_MS = 5000
+
 describe('the repo view Changes segment', () => {
   it('renders the header, the segment tabs and the working-tree diff from /api/v1/repo/changes', async () => {
     stubFetch()
@@ -236,7 +239,9 @@ describe('the repo view Changes segment', () => {
     // width, so its file headers must still park below that header there (and only there).
     expect(pane.parentElement?.className).toContain('max-md:[--diff-sticky-top:7rem]')
     expect(pane.parentElement?.className).not.toMatch(/(^|\s)(md:)?\[--diff-sticky-top/)
-    await waitFor(() => expect(document.querySelectorAll('[data-slot="diff-file"]')).toHaveLength(2))
+    await waitFor(() => expect(document.querySelectorAll('[data-slot="diff-file"]')).toHaveLength(2), {
+      timeout: COLD_LOAD_MS,
+    })
     expect(document.querySelector('[data-slot="changes-stat"]')?.textContent).toContain('+5')
     // The view toggles are the shared control, wired to the facade's mode.
     fireEvent.click(document.querySelector('[data-slot="diff-mode-toggle"] [data-mode="split"]')!)
@@ -255,11 +260,14 @@ describe('the repo view Changes segment', () => {
     })
     fireEvent.click(toggle)
     // No file loader in the repo view: the added file's patch IS the whole document.
-    const preview = await waitFor(() => {
-      const element = document.querySelector('[data-slot="diff-markdown-preview"]')
-      expect(element).not.toBeNull()
-      return element!
-    })
+    const preview = await waitFor(
+      () => {
+        const element = document.querySelector('[data-slot="diff-markdown-preview"]')
+        expect(element).not.toBeNull()
+        return element!
+      },
+      { timeout: COLD_LOAD_MS },
+    )
     expect(preview.textContent).toContain('one')
     expect(preview.textContent).not.toContain('Showing the changed sections only')
   })
@@ -293,7 +301,9 @@ describe('the repo view Changes segment', () => {
     )
     stubFetch()
     renderAt('/git')
-    await waitFor(() => expect(document.querySelector('[data-slot="diff"]')).not.toBeNull())
+    await waitFor(() => expect(document.querySelector('[data-slot="diff"]')).not.toBeNull(), {
+      timeout: COLD_LOAD_MS,
+    })
 
     fireEvent.click(document.querySelector('[data-slot="diff-mode-toggle"] [data-mode="split"]')!)
     // Still unified: phones render one readable column, wrap on.
@@ -347,8 +357,9 @@ describe('the repo view Commits segment', () => {
     expect(meta?.textContent).toContain('Ada')
     expect(meta?.textContent).toContain(COMMIT.sha)
     // The same <Diff> facade renders the commit's file.
-    await waitFor(() =>
-      expect(document.querySelector('[data-slot="diff-file"][data-path="notes.md"]')).not.toBeNull(),
+    await waitFor(
+      () => expect(document.querySelector('[data-slot="diff-file"][data-path="notes.md"]')).not.toBeNull(),
+      { timeout: COLD_LOAD_MS },
     )
     // And the way back is a link, not a dead end.
     expect(document.querySelector('[data-slot="commit-back"]')?.getAttribute('href')).toBe('/git/commits')

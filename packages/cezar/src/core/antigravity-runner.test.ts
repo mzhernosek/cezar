@@ -205,6 +205,9 @@ for await (const _line of createInterface({ input: process.stdin })) {
     await expect(runner.run({ cwd: tmpdir(), userPrompt: 'test', timeoutMs: 200 })).rejects.toThrow('timed out');
   });
 
+  // Wall clock for the stream (~2.5s) exceeds the 1.5s inactivity window: without touch()
+  // this would die mid-stream. A 200ms window flaked under a saturated suite when the
+  // child's 50ms interval stretched past it (cf2191f1).
   it('keeps a CLI that is still streaming past the inactivity window (cf2191f1)', async () => {
     const bin = await script(`
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
@@ -212,18 +215,18 @@ out({ event: 'init', conversation_id: 'conv-1', init: {} });
 let n = 0;
 const t = setInterval(() => {
   out({ event: 'step_update', step_update: { conversation_id: 'conv-1', step_index: 1, state: 'ACTIVE', step_type: 'agent_response', text_delta: '.' } });
-  if (++n === 8) {
+  if (++n === 25) {
     clearInterval(t);
     out({ event: 'result', result: { conversation_id: 'conv-1', status: 'SUCCESS', response: 'done' } });
     process.exit(0);
   }
-}, 50);
+}, 100);
 `);
     const runner = new AntigravityRunner({ bin, killGraceMs: 50 });
     await expect(
-      runner.run({ cwd: tmpdir(), userPrompt: 'test', timeoutMs: 200 }),
+      runner.run({ cwd: tmpdir(), userPrompt: 'test', timeoutMs: 1_500 }),
     ).resolves.toMatchObject({ sessionId: 'conv-1' });
-  });
+  }, 20_000);
 
   it('treats a deliberate interrupt as cancellation, not a failure', async () => {
     const bin = await script(

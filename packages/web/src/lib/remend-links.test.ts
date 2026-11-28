@@ -41,8 +41,8 @@ describe('completeIncompleteLink', () => {
     ['plain text', 'plain text'],
     ['a [half', 'a [half](streamdown:incomplete-link)'],
     ['a [text](https://exa', 'a [text](streamdown:incomplete-link)'],
-    ['an ![image](https://exa', 'an '],
-    ['an ![image', 'an '],
+    ['an ![image](https://exa', 'an ![image](streamdown:incomplete-image)'],
+    ['an ![image', 'an ![image](streamdown:incomplete-image)'],
     ['`[in code`', '`[in code`'],
   ])('completes %j like remend', (input, expected) => {
     expect(port(input)).toBe(expected)

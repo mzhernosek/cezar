@@ -443,6 +443,14 @@ const server = createServer((req, res) => {
   });
 });
 
+server.on('error', (err) => {
+  // Match real `opencode serve`: a taken port is a ServeError and a process exit,
+  // so the runner's listen() retry (SERVER_PORT_ATTEMPTS) can pick a fresh one.
+  // Without this the child hangs, waitForServerUrl burns 30s of silence, and the
+  // respawn test times out under a saturated suite.
+  console.error(err?.code === 'EADDRINUSE' ? `ServeError: ${err.message}` : String(err?.message ?? err));
+  process.exit(1);
+});
 server.listen(port, hostname, () => {
   // The runner reads the bound URL back from stdout, like the real server.
   const line = `opencode server listening on http://${hostname}:${server.address().port}`;

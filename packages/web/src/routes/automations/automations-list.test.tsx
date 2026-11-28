@@ -196,6 +196,8 @@ describe('AutomationsList', () => {
     expect(screen.getByRole('button', { name: 'Manual' }).closest('fieldset')?.disabled).toBe(false)
   })
 
+  // 201 full rows in jsdom is intentionally heavy; under a saturated npm test /
+  // test:all pool the 15s default times out before assertions run.
   it('keeps every row visible and explains the manual-placement cap', () => {
     const large = response({ automations: Array.from({ length: 201 }, (_, index) => entry({
       id: `automation-${index}`, name: `Automation ${index}`, kind: 'schedule',
@@ -203,8 +205,12 @@ describe('AutomationsList', () => {
     renderList({ data: large }, { automationList: { sort: 'manual' } })
     expect(document.querySelectorAll('[data-slot="automation-row"]')).toHaveLength(201)
     expect(screen.getByText('Manual placement supports up to 200 automations.')).toBeTruthy()
-    expect(screen.getAllByRole('button', { name: /^Move / }).every((button) => (button as HTMLButtonElement).disabled)).toBe(true)
-  })
+    // querySelector over getAllByRole: role-name matching across ~400 Move buttons
+    // is a large share of this case's wall time under a loaded suite.
+    const movers = document.querySelectorAll('[data-slot="automation-row"] button[aria-label^="Move "]')
+    expect(movers.length).toBeGreaterThan(0)
+    expect([...movers].every((button) => (button as HTMLButtonElement).disabled)).toBe(true)
+  }, 60_000)
 
   it('opens the Next runs rail from the strip', () => {
     renderList()

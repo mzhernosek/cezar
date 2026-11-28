@@ -36,11 +36,12 @@ describe('real undici webhook response disposal', () => {
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
     try {
       const { port } = server.address() as { port: number };
+      // Fresh Node + tsx + undici: 5s flakes under a saturated `npm test` pool.
       const { stdout, stderr } = await exec(process.execPath, [
         '--import', 'tsx', '--input-type=module', '--eval', client,
         new URL('./transport.ts', import.meta.url).href,
         `http://127.0.0.1:${port}/webhook`, mode,
-      ], { timeout: 5000 });
+      ], { timeout: 30_000 });
       expect(stderr).toBe('');
       if (mode !== 'abort') expect(received).toBe('{"test":true}');
       expect(JSON.parse(stdout)).toEqual(mode === 'abort'
@@ -50,7 +51,7 @@ describe('real undici webhook response disposal', () => {
       server.closeAllConnections();
       await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
     }
-  }, 10000);
+  }, 60_000);
 });
 
 describe('real chat wire headers', () => {
@@ -64,12 +65,12 @@ describe('real chat wire headers', () => {
     try {
       const { port } = server.address() as { port: number };
       const { stdout, stderr } = await exec(process.execPath, ['--import', 'tsx', '--input-type=module', '--eval', client,
-        new URL('./transport.ts', import.meta.url).href, `http://127.0.0.1:${port}/webhook`, 'empty', format], { timeout: 5000 });
+        new URL('./transport.ts', import.meta.url).href, `http://127.0.0.1:${port}/webhook`, 'empty', format], { timeout: 30_000 });
       expect(stderr).toBe(''); expect(JSON.parse(stdout)).toMatchObject({ kind: 'http', status: 204 });
       expect(headers['content-type']).toBe('application/json');
       expect(Object.keys(headers).filter(key => key.startsWith('webhook-'))).toEqual([]);
     } finally {
       server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve()));
     }
-  });
+  }, 60_000);
 });

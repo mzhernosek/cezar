@@ -1776,6 +1776,7 @@ export class RunManager {
    */
   dispose(): void {
     this.disposed = true;
+    this.pumpAgain = false;
     ++this.queueReasonRevision;
     this.store.off('run', this.onRunHoldInputs);
     this.store.off('deleted', this.onRunDeletedHolds);
@@ -2224,10 +2225,14 @@ export class RunManager {
     // for that part, bounded, before it forks.
     // An attachment-only task gives the namer nothing to read; the turn-end refresh names it instead
     // (under `branchNaming` its branch keeps the default `cez/<id8>`).
-    this.pendingBranchNames.set(
-      run.id,
-      input.task.trim() ? this.autoNameRun(run.id, skillHint, input.task) : Promise.resolve(undefined),
-    );
+    // When naming is off (`CEZ_AUTONAME=0` / dry-run without force) skip the slot
+    // entirely so a configured `branchNaming` never races a namer that will not run.
+    if (autoNamingActive()) {
+      this.pendingBranchNames.set(
+        run.id,
+        input.task.trim() ? this.autoNameRun(run.id, skillHint, input.task) : Promise.resolve(undefined),
+      );
+    }
     // `default` = no explicit pick; the runner/CLI chose. Never the prompt itself.
     track(
       'task_start',
@@ -2449,6 +2454,9 @@ export class RunManager {
    * root (spec 006 degradation rule), which is always the tighter bound.
    */
   private async pump(): Promise<void> {
+    // A disposed manager must not dequeue or append into a teardown that already
+    // removed `.ai/cezar/` (workspace-semaphore fixtures, project removal).
+    if (this.disposed) return;
     this.reconcileMonitoringWakeTimers();
     this.reconcileAutoResumes();
     // A pump requested while one is in flight can't just be dropped: the
@@ -2463,7 +2471,9 @@ export class RunManager {
     try {
       do {
         this.pumpAgain = false;
+        if (this.disposed) return;
         const repo = await getRepoInfo(this.repoRoot);
+        if (this.disposed) return;
         const maxParallel = this.semaphore.maxParallel();
         // Per-project ceiling (spec 2026-07-22-per-project-concurrency): this
         // project never runs more than its own configured `maxParallel`; absent
@@ -2494,6 +2504,7 @@ export class RunManager {
         const forced = this.forceNextPump;
         this.forceNextPump = false;
         if (this.queue.length > 0 && !forced) await this.refreshAccounts();
+        if (this.disposed) return;
         const holds = this.queue.length > 0 && !forced ? this.semaphore.accountHolds() : NO_HOLDS;
         const anyHold = holds.deadline.size > 0 || holds.inFlight.size > 0;
         // ROUTE-206: route queued Auto tasks before admission reads their account — the
@@ -2501,6 +2512,7 @@ export class RunManager {
         // and a run whose whole field sits in a quota cooldown waits the reset out here
         // instead of starting into a closed window.
         await this.routeQueuedTasks();
+        if (this.disposed) return;
         // ROUTE-206: per-account concurrency caps (`routing.concurrency`), enforced below
         // against the workspace-wide occupancy. Absent caps are the zero-config default.
         const routingCaps = this.queue.length > 0 ? loadRoutingConcurrency({ repoRoot: this.repoRoot }) : undefined;
@@ -2512,6 +2524,7 @@ export class RunManager {
         const defaultRunner = anyHold || routingCaps || routingBudgets
           ? (await loadConfig(this.repoRoot)).defaultRunner
           : undefined;
+        if (this.disposed) return;
         // TASK-104: the dependency index is worth a full scan only when some task
         // actually declared predecessors; a queue of legacy records skips it whole.
         const allRuns = this.queue.length > 0 ? this.store.listRuns() : [];
@@ -2554,6 +2567,7 @@ export class RunManager {
         const catalog = this.queue.some((id) => this.pendingJobs.has(id) && startable(id))
           ? await loadWorkflows(this.repoRoot).then((loaded) => loaded.workflows, () => undefined)
           : undefined;
+        if (this.disposed) return;
         while (this.queue.length > 0) {
           // FIFO among the runs that CAN start; a held one keeps its place in the queue rather
           // than being dequeued and re-queued (which would churn its position and its record).

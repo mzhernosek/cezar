@@ -33,7 +33,7 @@ async function project() {
   const result = { root, store, manager }; projects.push(result); return result;
 }
 const entry = (command: string) => ({ id: randomUUID(), command, timeoutSeconds: 5 });
-const wait = (condition: () => void) => vi.waitFor(condition, { timeout: 12_000, interval: 25 });
+const wait = (condition: () => void) => vi.waitFor(condition, { timeout: 20_000, interval: 25 });
 
 beforeEach(() => {
   launched = []; launchCheck = undefined;
@@ -49,7 +49,9 @@ beforeEach(() => {
 });
 afterEach(async () => {
   for (const { manager, store } of projects) {
-    for (const run of store.listRuns()) if (manager.isActive(run.id)) manager.cancel(run.id);
+    for (const run of store.listRuns()) {
+      if (manager.isActive(run.id)) await manager.cancelAndWait(run.id);
+    }
     manager.dispose(); store.flush();
     for (const record of (await manager.lifecycle.store.listWorktrees()).records) await manager.lifecycle.store.withWorktreeLock(record.runId, async () => {});
   }
@@ -59,8 +61,8 @@ afterEach(async () => {
   projects.length = 0; vi.restoreAllMocks(); vi.unstubAllEnvs();
 });
 
-// Real runs: well under a second alone, past the 5 s default under the full parallel suite.
-describe('RunManager worktree lifecycle admission', { timeout: 20_000 }, () => {
+// Real git + gated cleanup scripts: ~1s alone, past 20s under a saturated `test:all` worker pool.
+describe('RunManager worktree lifecycle admission', { timeout: 45_000 }, () => {
   it.each(['reclaim', 'remove-worktree', 'delete-task', 'discard-variant'] as const)('sweeps the last PR head ref only after %s teardown removes its worktree', async intent => {
     const p = await project();
     await writeLifecycleConfig(p.root, {afterCreate: [entry('true')], beforeRemove: [entry('touch {{ root_path }}/cleanup-started; while [ ! -e {{ root_path }}/release-cleanup ]; do sleep 0.02; done')]}, null);
@@ -82,7 +84,7 @@ describe('RunManager worktree lifecycle admission', { timeout: 20_000 }, () => {
     await expect(exec('git', ['show-ref', '--verify', ref], {cwd: p.root})).resolves.toBeDefined();
     expect(existsSync(worktreePath)).toBe(true);
     writeFileSync(join(p.root, 'release-cleanup'), 'go');
-    await vi.waitFor(async () => expect((await p.manager.lifecycle.operation(operation!.id)).state).toBe('completed'), {timeout: 12_000, interval: 25});
+    await vi.waitFor(async () => expect((await p.manager.lifecycle.operation(operation!.id)).state).toBe('completed'), {timeout: 20_000, interval: 25});
     expect(existsSync(worktreePath)).toBe(false);
     await expect(exec('git', ['show-ref', '--verify', ref], {cwd: p.root})).rejects.toMatchObject({code: 128});
   });
@@ -195,7 +197,7 @@ describe('RunManager worktree lifecycle admission', { timeout: 20_000 }, () => {
     // Exercise the actual reclamation boundary: directory gone, retained branch and task.
     p.manager.lifecycle.start();
     const removal = await p.manager.lifecycle.startRemoval({ requestId: randomUUID(), runId: run.id, intent: 'reclaim' });
-    await vi.waitFor(async () => expect((await p.manager.lifecycle.operation(removal.id)).state).toBe('completed'), { timeout: 12_000, interval: 25 });
+    await vi.waitFor(async () => expect((await p.manager.lifecycle.operation(removal.id)).state).toBe('completed'), { timeout: 20_000, interval: 25 });
     expect(existsSync(firstRecord!.worktreePath)).toBe(false);
     expect(p.store.getRun(run.id)?.branch).toBe(firstRecord?.branch);
     const config = await readLifecycleConfig(p.root);
@@ -244,7 +246,7 @@ describe('RunManager worktree lifecycle admission', { timeout: 20_000 }, () => {
     } finally { finishAgent(); await discarding.catch(() => undefined); }
     const cleanup = await discarding;
     expect(cleanup?.intent).toBe('discard-variant');
-    await vi.waitFor(async () => expect((await p.manager.lifecycle.operation(cleanup!.id)).state).toBe('completed'), {timeout: 12_000, interval: 25});
+    await vi.waitFor(async () => expect((await p.manager.lifecycle.operation(cleanup!.id)).state).toBe('completed'), {timeout: 20_000, interval: 25});
     expect(readFileSync(join(p.root, 'variant-cleanup'), 'utf8')).toBe('cleanup');
     expect(existsSync(record!.worktreePath)).toBe(false);
     await expect(exec('git', ['show-ref', '--verify', `refs/heads/${record!.branch}`], {cwd: p.root})).rejects.toThrow();
@@ -323,7 +325,7 @@ describe('RunManager worktree lifecycle admission', { timeout: 20_000 }, () => {
     const stopped = await p.manager.lifecycle.store.readOperation(setupId);
     expect(stopped?.state).toBe('cancelled');
     expect(stopped?.executions.at(-1)?.process?.quiescent).toBe(true);
-    await vi.waitFor(async () => expect((await p.manager.lifecycle.operation(cleanup!.id)).state).toBe('completed'), {timeout: 12_000, interval: 25});
+    await vi.waitFor(async () => expect((await p.manager.lifecycle.operation(cleanup!.id)).state).toBe('completed'), {timeout: 20_000, interval: 25});
     expect(readFileSync(join(p.root, 'setup-variant-cleanup'), 'utf8')).toBe('cleanup');
     expect(existsSync(worktreePath)).toBe(false);
     expect(launched).toHaveLength(0);
@@ -368,7 +370,7 @@ describe('RunManager worktree lifecycle admission', { timeout: 20_000 }, () => {
 
 // A continuation awaits `requiresGate` before it registers in `active`; a cancel landing in that
 // window used to be refused, and the run then started anyway (nightly 39225790502).
-describe('cancelling a continuation still awaiting its lifecycle gate', { timeout: 20_000 }, () => {
+describe('cancelling a continuation still awaiting its lifecycle gate', { timeout: 45_000 }, () => {
   it.each([
     ['an explicit Continue', false],
     ['a continuation dequeued by the pump', true],

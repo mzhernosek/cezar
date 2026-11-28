@@ -18,6 +18,7 @@ import {
   writeAttachments,
   writeDraft,
 } from './new-task-draft'
+import { EMPTY_ROUTING_DRAFT } from './new-task-routing'
 
 afterEach(resetDraft)
 
@@ -33,6 +34,7 @@ const EMPTY_DRAFT = {
   autonomous: null,
   generateFollowups: null,
   dispatch: null,
+  ...EMPTY_ROUTING_DRAFT,
 } as const
 
 const shot = (name = 'pasted image'): PendingAttachment => ({
@@ -121,19 +123,7 @@ describe('resolveComposerRunMode with dispatch (spec 2026-09-10-dispatch)', () =
 
 describe('the new-task draft store', () => {
   it('starts empty with the never-chosen sentinels', () => {
-    expect(readDraft()).toEqual({
-      text: '',
-      source: null,
-      runner: null,
-      agentProfile: null,
-      model: null,
-      reasoningEffort: null,
-      variants: 1,
-      worktree: null,
-      autonomous: null,
-      generateFollowups: null,
-      dispatch: null,
-    })
+    expect(readDraft()).toEqual({ ...EMPTY_DRAFT })
   })
 
   it('round-trips a draft and hands out copies, not the stored object', () => {
@@ -160,13 +150,26 @@ describe('the new-task draft store', () => {
   })
 
   it('resetDraftOptions puts every remembered option back, per project, and keeps the text', () => {
-    writeDraft({ ...readDraft(), text: 'keep', runner: 'codex', model: 'gpt-5-codex', variants: 3, worktree: false, autonomous: true, dispatch: {}, newBranch: true, branchName: 'feat/x' }, 'a')
+    writeDraft({
+      ...readDraft(),
+      text: 'keep',
+      runner: 'codex',
+      model: 'gpt-5-codex',
+      variants: 3,
+      worktree: false,
+      autonomous: true,
+      dispatch: {},
+      newBranch: true,
+      branchName: 'feat/x',
+      routingMode: 'auto',
+      routingStrategy: 'economy',
+      riskOverride: 'high',
+      acceptanceCriteria: ['passes'],
+      taskBaseBranch: 'develop',
+    }, 'a')
     writeDraft({ ...readDraft(), variants: 2 }, 'b')
     resetDraftOptions('a')
-    expect(readDraft('a')).toEqual({
-      text: 'keep', source: null, runner: null, agentProfile: null, model: null, reasoningEffort: null,
-      variants: 1, worktree: null, autonomous: null, generateFollowups: null, dispatch: null,
-    })
+    expect(readDraft('a')).toEqual({ ...EMPTY_DRAFT, text: 'keep' })
     // Another project's remembered values are its own.
     expect(readDraft('b').variants).toBe(2)
   })
@@ -194,19 +197,12 @@ describe('the new-task draft store', () => {
     })
     clearStartedDraft()
     expect(readDraft()).toEqual({
-      text: '',
+      ...EMPTY_DRAFT,
       // The skill goes with the task it ran: the next `/new` starts with none.
-      source: null,
-      runner: null,
-      agentProfile: null,
-      // Runner/model/variants are a way of working — they survive, as they always did.
+      // Runner/model/variants (and routing mode/strategy/risk) are a way of working — they survive.
       model: 'opus',
-      reasoningEffort: null,
       variants: 3,
-      worktree: null,
-      autonomous: null,
       generateFollowups: true,
-      dispatch: null,
     })
   })
 
@@ -241,35 +237,11 @@ describe('the new-task draft store', () => {
     // A cold read (cache null after resetDraft) hitting bad JSON must degrade to EMPTY.
     resetDraft()
     localStorage.setItem('cez-new-task-draft', 'not json at all')
-    expect(readDraft()).toEqual({
-      text: '',
-      source: null,
-      runner: null,
-      agentProfile: null,
-      model: null,
-      reasoningEffort: null,
-      variants: 1,
-      worktree: null,
-      autonomous: null,
-      generateFollowups: null,
-      dispatch: null,
-    })
+    expect(readDraft()).toEqual({ ...EMPTY_DRAFT })
 
     resetDraft()
     localStorage.setItem('cez-new-task-draft', '{"text":42,"variants":9,"source":"nope","worktree":"x"}')
-    expect(readDraft()).toEqual({
-      text: '',
-      source: null,
-      runner: null,
-      agentProfile: null,
-      model: null,
-      reasoningEffort: null,
-      variants: 1,
-      worktree: null,
-      autonomous: null,
-      generateFollowups: null,
-      dispatch: null,
-    })
+    expect(readDraft()).toEqual({ ...EMPTY_DRAFT })
   })
 })
 
@@ -521,5 +493,32 @@ describe('composerOptionsSummary — carried-over choices are never silent', () 
     ])
     // A forced worktree (variants, dispatch) is not the user's choice to report.
     expect(composerOptionsSummary({ ...base, worktree: false, isolationChoosable: false })).toEqual([])
+  })
+
+  it('surfaces TASK-102 routing picks the same way as variants and mode', () => {
+    expect(
+      composerOptionsSummary({
+        ...base,
+        routingMode: 'auto',
+        routingStrategy: 'economy',
+        riskOverride: 'high',
+        acceptanceCount: 2,
+        taskBaseBranch: 'release/v1',
+      }).map((item) => item.label),
+    ).toEqual(['routing economy', 'risk high', '2 criteria', 'base release/v1'])
+    expect(composerOptionsSummary({ ...base, routingMode: 'manual' }).map((item) => item.label)).toEqual([
+      'routing manual',
+    ])
+    // Untouched routing (null / empty) stays silent — same rule as every other default.
+    expect(
+      composerOptionsSummary({
+        ...base,
+        routingMode: null,
+        routingStrategy: null,
+        riskOverride: null,
+        acceptanceCount: 0,
+        taskBaseBranch: null,
+      }),
+    ).toEqual([])
   })
 })

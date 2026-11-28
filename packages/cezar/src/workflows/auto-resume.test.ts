@@ -664,8 +664,15 @@ describe('a run stopped by a usage limit resumes itself', () => {
         { timeout: 20_000 },
       )
       .toBe(1);
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
-    expect(runs.filter((r) => store.getRun(r.id)?.startedAt !== undefined)).toHaveLength(1);
+    // The second dequeued run can already own `startedAt` while it waits for the lease the
+    // limited one still holds — a fixed sleep under a loaded suite was not enough for that
+    // hand-back. Poll until the spawn-time gate has returned every other run untouched.
+    await expect
+      .poll(
+        () => runs.filter((r) => store.getRun(r.id)?.startedAt !== undefined).length,
+        { timeout: 20_000 },
+      )
+      .toBe(1);
     // Handed back untouched — plain `queued`, no half-started record left behind.
     expect(runs.filter((r) => store.getRun(r.id)?.status === 'queued')).toHaveLength(4);
   }, 60_000);

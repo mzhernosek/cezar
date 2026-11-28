@@ -198,14 +198,27 @@ describe('workspace projects', () => {
       expect(entry).toMatchObject({ status: 'ok', forge: 'github' });
     });
 
-    it('omits forge for a non-github remote and for a remote-less repo', async () => {
+    // OPS-805: gitlab.com / gitea.com are first-class forges; only unknown hosts and
+    // remote-less repos omit the field. Pre-OPS-805 GitLab was treated like "no forge".
+    it('classifies gitlab/gitea and omits forge for unknown hosts and remote-less repos', async () => {
       const gitlab = makeRepo('lab');
       execFileSync('git', ['remote', 'add', 'origin', 'git@gitlab.com:acme/lab.git'], { cwd: gitlab });
+      const gitea = makeRepo('tea');
+      execFileSync('git', ['remote', 'add', 'origin', 'https://gitea.com/acme/tea.git'], { cwd: gitea });
+      const unknown = makeRepo('elsewhere');
+      execFileSync('git', ['remote', 'add', 'origin', 'git@git.example.com:acme/elsewhere.git'], {
+        cwd: unknown,
+      });
       const bare = makeRepo('loner');
       await registerProject(gitlab);
+      await registerProject(gitea);
+      await registerProject(unknown);
       await registerProject(bare);
       const entries = await listProjects();
-      expect(entries.every((entry) => entry.forge === undefined)).toBe(true);
+      expect(entries.find((entry) => entry.id === 'lab')).toMatchObject({ forge: 'gitlab' });
+      expect(entries.find((entry) => entry.id === 'tea')).toMatchObject({ forge: 'gitea' });
+      expect(entries.find((entry) => entry.id === 'elsewhere')?.forge).toBeUndefined();
+      expect(entries.find((entry) => entry.id === 'loner')?.forge).toBeUndefined();
     });
 
     it('reports a deleted root as missing (after the probe TTL cache is cleared)', async () => {

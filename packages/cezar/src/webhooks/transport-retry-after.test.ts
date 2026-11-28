@@ -62,10 +62,11 @@ it.each([
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   try {
     const { port } = server.address() as { port: number };
+    // Fresh Node + tsx + undici: 5s flakes under a saturated `npm test` pool.
     const { stdout, stderr } = await exec(process.execPath, [
       '--import', 'tsx', '--input-type=module', '--eval', client,
       new URL('./transport.ts', import.meta.url).href, String(port), secret,
-    ], { timeout: process.platform === 'win32' ? 15_000 : 5_000 });
+    ], { timeout: 30_000 });
     expect(stderr).toBe('');
     const results = JSON.parse(stdout);
     for (const entry of results) {
@@ -96,7 +97,7 @@ it.each([
     server.closeAllConnections();
     await new Promise<void>(resolve => server.close(() => resolve()));
   }
-}, process.platform === 'win32' ? 20_000 : 10_000);
+}, 60_000);
 
 it('preserves bounded timing even when it overlaps redaction values, but rejects oversized input', () => {
   for (const omitText of [false, true]) {

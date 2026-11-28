@@ -37,6 +37,10 @@ const commands = [
   { command: 'make start', source: 'Makefile' },
 ]
 
+/** Printed after `since = Date.now() - 1000` at click time. A tight `+500` flakes under a
+ *  saturated suite once `findByRole` alone eats the 1.5s window and the address looks stale. */
+const freshSeenAt = () => new Date(Date.now() + 60_000).toISOString()
+
 beforeEach(() => {
   localStorage.clear()
   for (const fn of Object.values(api)) fn.mockReset()
@@ -83,7 +87,7 @@ describe('startedAddress', () => {
 describe('RunAppPanel', () => {
   it('runs the suggested command in a new terminal and opens the address it prints', async () => {
     api.getRunTerminalUrls.mockResolvedValue({
-      urls: [{ url: 'http://localhost:5173', lastSeenAt: new Date(Date.now() + 500).toISOString(), running: true }],
+      urls: [{ url: 'http://localhost:5173', lastSeenAt: freshSeenAt(), running: true }],
     })
     const onOpen = vi.fn()
     render(<RunAppPanel runId="r1" projectId="cezar" onOpen={onOpen} />)
@@ -104,7 +108,7 @@ describe('RunAppPanel', () => {
       .mockResolvedValueOnce(session({ id: 's-1' }))
     api.getRunTerminal.mockResolvedValue({ available: true, sessions: [session({ id: 'install', exitCode: 0 })] })
     api.getRunTerminalUrls.mockResolvedValue({
-      urls: [{ url: 'http://localhost:5173', lastSeenAt: new Date(Date.now() + 5000).toISOString(), running: true }],
+      urls: [{ url: 'http://localhost:5173', lastSeenAt: freshSeenAt(), running: true }],
     })
     const onOpen = vi.fn()
     render(<RunAppPanel runId="r1" projectId="cezar" onOpen={onOpen} />)
@@ -113,7 +117,7 @@ describe('RunAppPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /Run npm run dev/ }))
 
     expect(await screen.findByText('Installing dependencies (npm ci)')).not.toBeNull()
-    await waitFor(() => expect(onOpen).toHaveBeenCalledWith('http://localhost:5173'), { timeout: 4000 })
+    await waitFor(() => expect(onOpen).toHaveBeenCalledWith('http://localhost:5173'))
     expect(api.writeRunTerminal).toHaveBeenNthCalledWith(1, 'r1', 'install', 'npm ci && exit 0 || exit 1\r')
     expect(api.writeRunTerminal).toHaveBeenNthCalledWith(2, 'r1', 's-1', 'npm run dev\r')
     // Only the start command is remembered; the install is decided afresh each time.
@@ -141,7 +145,7 @@ describe('RunAppPanel', () => {
       .mockResolvedValueOnce(session({ id: 'api' }))
       .mockResolvedValueOnce(session({ id: 'web' }))
     api.getRunTerminal.mockResolvedValue({ available: true, sessions: [session({ id: 'api' }), session({ id: 'web' })] })
-    const fresh = new Date(Date.now() + 5000).toISOString()
+    const fresh = freshSeenAt()
     // The api prints first; only the web's origin is the one to show.
     api.getRunTerminalUrls
       .mockResolvedValueOnce({ urls: [{ url: 'http://localhost:4000', lastSeenAt: fresh, running: true }] })
@@ -158,7 +162,7 @@ describe('RunAppPanel', () => {
     expect(screen.getByText('npm run api')).not.toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Start app' }))
 
-    await waitFor(() => expect(onOpen).toHaveBeenCalledWith('http://localhost:5173/app'), { timeout: 4000 })
+    await waitFor(() => expect(onOpen).toHaveBeenCalledWith('http://localhost:5173/app'))
     expect(api.writeRunTerminal).toHaveBeenCalledWith('r1', 'api', 'npm run api\r')
     expect(api.writeRunTerminal).toHaveBeenCalledWith('r1', 'web', 'npm run web\r')
     // A recipe is not a remembered command.

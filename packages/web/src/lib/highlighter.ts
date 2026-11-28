@@ -172,6 +172,8 @@ const resultCache = new LruCache<string, SynHighlight>(300, 400_000)
 /** The last stored key: a streaming fence grows by appends, so its previous prefix is evicted. */
 let lastStored: string | null = null
 const DEFAULT_TOKENIZE_LIMIT = 500
+/** Overridable so vitest can pin full tokenization without every caller passing `{ tokenizeTimeLimit: 0 }`. */
+let defaultTokenizeLimit = DEFAULT_TOKENIZE_LIMIT
 
 function storeResult(key: string, code: string, result: SynHighlight): void {
   if (lastStored !== null && key.startsWith(lastStored)) resultCache.delete(lastStored)
@@ -254,12 +256,12 @@ export function highlightSync(code: string, lang: string, options: HighlightOpti
   const cached = resultCache.get(key)
   if (cached) return cached
   try {
-    const limit = options.tokenizeTimeLimit ?? DEFAULT_TOKENIZE_LIMIT
+    const limit = options.tokenizeTimeLimit ?? defaultTokenizeLimit
     const started = performance.now()
     const result = core.codeToTokens(code, {
       lang: canonical as never,
       theme: SYN_THEME.name,
-      tokenizeTimeLimit: options.tokenizeTimeLimit,
+      tokenizeTimeLimit: limit,
     })
     const out: SynHighlight = {
       tokens: result.tokens.map((line) => line.map(({ content, color }) => ({ content, color }))),
@@ -290,6 +292,15 @@ export function resetHighlighterForTests(): void {
   langPromises.clear()
   resultCache.clear()
   lastStored = null
+}
+
+/**
+ * Test seam: override the default per-line tokenize budget. Vitest setup sets `0` so settled
+ * markdown snapshots and color assertions stay deterministic under a saturated worker pool;
+ * pass an explicit `tokenizeTimeLimit` on a call to exercise the valve itself.
+ */
+export function setDefaultTokenizeTimeLimitForTests(limit: number): void {
+  defaultTokenizeLimit = limit
 }
 
 /** Test seam: how many highlighted results are cached. */

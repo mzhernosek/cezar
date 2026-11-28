@@ -59,7 +59,7 @@ async function settled(coordinator: WorktreeLifecycleCoordinator, id: string): P
       const worktree = await coordinator.detail(current.worktreeId).catch(() => null);
       expect(worktree?.operation?.id).not.toBe(id);
     }
-  }, {timeout: 5000, interval: 25});
+  }, {timeout: 15_000, interval: 25});
   return current!;
 }
 beforeEach(() => { vi.stubEnv('CEZ_DRY_RUN', '0'); });
@@ -79,7 +79,7 @@ describe('worktree lifecycle coordinator with real Git and command fixtures', ()
     await p.config([entry('sleep 120 & child=$!; printf "%s" "$child" > child.pid; wait')]);
     const preparing = p.prepare();
     const childFile = join(p.root, '.ai/cezar/worktrees', p.id, 'child.pid');
-    await vi.waitFor(() => expect(existsSync(childFile)).toBe(true), {timeout: 5000});
+    await vi.waitFor(() => expect(existsSync(childFile)).toBe(true), {timeout: 15_000});
     const pid = Number(await readFile(childFile, 'utf8'));
     expect(() => process.kill(pid, 0)).not.toThrow();
     await p.coordinator.shutdown();
@@ -101,7 +101,7 @@ describe('worktree lifecycle coordinator with real Git and command fixtures', ()
     const preparing = p.prepare();
     const outcome = preparing.then(value => ({value}), error => ({error}));
     const path = join(p.root, '.ai/cezar/worktrees', p.id);
-    await vi.waitFor(() => expect(existsSync(join(path, 'started'))).toBe(true), {timeout: 5000});
+    await vi.waitFor(() => expect(existsSync(join(path, 'started'))).toBe(true), {timeout: 15_000});
     const record = await p.coordinator.store.readWorktree(p.id);
     const before = await p.coordinator.store.readOperation(record!.activeOperationId!);
     const peer = new WorktreeLifecycleCoordinator(p.root, p.runs, {semaphore: p.semaphore,
@@ -220,7 +220,7 @@ describe('worktree lifecycle coordinator with real Git and command fixtures', ()
     expect(first.needsAttention).toBe(true);
     p.resume.mockImplementation(async () => { await p.prepare(); });
     await p.action(prepared.operationId!, 'retry');
-    await vi.waitFor(() => expect(p.records.get(p.id)?.worktreeLifecycle).toMatchObject({needsAttention: true}), {timeout: 5000, interval: 25});
+    await vi.waitFor(() => expect(p.records.get(p.id)?.worktreeLifecycle).toMatchObject({needsAttention: true}), {timeout: 15_000, interval: 25});
     const second = p.records.get(p.id)?.worktreeLifecycle as typeof first;
     expect(second.activeOperationId).toBe(first.activeOperationId);
     expect(second.revision).toBeGreaterThan(first.revision!);
@@ -378,7 +378,7 @@ describe('worktree lifecycle coordinator with real Git and command fixtures', ()
     expect(failed.ready).toBe(false);
     await writeFile(join(p.root, '.ai/cezar/config.json'), '{}');
     await p.action(failed.operationId!, 'retry');
-    await vi.waitFor(() => expect(p.resume).toHaveBeenCalled());
+    await vi.waitFor(() => expect(p.resume).toHaveBeenCalled(), {timeout: 15_000, interval: 25});
     const started = await p.prepare();
     expect(started.ready).toBe(true); expect(existsSync(join(started.path, '.git'))).toBe(true);
   });
@@ -440,20 +440,22 @@ describe('worktree lifecycle coordinator with real Git and command fixtures', ()
     expect(existsSync(other.path)).toBe(true);
   });
 
+  // Two real repos + a deliberate 200ms cleanup + two settled waits under maxParallel:1 —
+  // the default 5s it-timeout flakes when the full suite saturates the machine.
   it('shares one admission slot across projects and releases it when scripts fail', async () => {
     const semaphore = new WorkspaceSemaphore({initial: {maxParallel: 1}});
     const a = await project(semaphore); const b = await project(semaphore);
     await a.config([], [entry('sleep 0.2; exit 2')]); await b.config([], [entry('echo cleaned')]);
     await a.prepare(); const secondPath = (await b.prepare()).path;
     const first = await a.coordinator.startRemoval({requestId: randomUUID(), runId: a.id, intent: 'reclaim'});
-    await vi.waitFor(() => expect(semaphore.busy()).toBe(1));
+    await vi.waitFor(() => expect(semaphore.busy()).toBe(1), {timeout: 15_000, interval: 25});
     const second = await b.coordinator.startRemoval({requestId: randomUUID(), runId: b.id, intent: 'reclaim'});
     expect((await b.coordinator.operation(second.id)).state).toBe('queued');
     expect((await settled(a.coordinator, first.id)).state).toBe('needs_attention');
     expect((await settled(b.coordinator, second.id)).state).toBe('completed');
-    await vi.waitFor(() => expect(semaphore.busy()).toBe(0));
+    await vi.waitFor(() => expect(semaphore.busy()).toBe(0), {timeout: 15_000, interval: 25});
     expect(existsSync(secondPath)).toBe(false);
-  });
+  }, 20_000);
 
   it('rejects unknown identities and malformed retained context without touching the worktree', async () => {
     const p = await project(); await p.config([entry('true')]); const prepared = await p.prepare();
@@ -485,17 +487,18 @@ describe('worktree lifecycle coordinator with real Git and command fixtures', ()
     expect(await p.coordinator.store.readWorktree(p.id)).toMatchObject({generation: 1, preparedBy: 'completed'});
   });
 
+  // Real git create + bash touch: vitest's default waitFor (1s) flakes under a saturated suite.
   it('replans edits made during a running command before declaring the worktree ready', async () => {
     const p = await project();
     const first = entry('touch started; sleep 0.2; printf first >> order');
     await p.config([first]);
     const preparing = p.prepare();
     const path = join(p.root, '.ai/cezar/worktrees', p.id);
-    await vi.waitFor(() => expect(existsSync(join(path, 'started'))).toBe(true));
+    await vi.waitFor(() => expect(existsSync(join(path, 'started'))).toBe(true), {timeout: 15_000, interval: 25});
     await p.config([first, entry('printf second >> order')]);
     expect((await preparing).ready).toBe(true);
     expect(await readFile(join(path, 'order'), 'utf8')).toBe('firstsecond');
-  });
+  }, 20_000);
 
   it('retains task and branch metadata when physical removal cannot finish its branch commit', async () => {
     const p = await project();

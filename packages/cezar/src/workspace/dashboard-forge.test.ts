@@ -267,8 +267,10 @@ it('reports a failed probe without a cached identity as unavailable, not a missi
   ]);
 });
 
+// GitLab/GHE without a login are not GitHub for THIS reader (no recentCreated) — the
+// project drops out of the GitHub feed even though OPS-805 classifies gitlab.com as a forge.
 it.each([undefined, 'https://gitlab.com/o/r', 'https://github.internal/o/r'])(
-  'forgets an absent or unsupported remote (%s) while another project caches the old repository',
+  'forgets an absent or non-GitHub remote (%s) while another project caches the old repository',
   async (remote) => {
     const get = await reader();
     const projects = [{ id: 'a', root: '/a' }, { id: 'b', root: '/b' }];

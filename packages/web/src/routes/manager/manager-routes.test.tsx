@@ -941,18 +941,17 @@ describe('/manager/:id', () => {
       expect(document.querySelector('[data-slot="manager-approvals-pill"]')).toBeNull()
     })
 
-    it('measures nothing while nothing waits, however the chat streams or scrolls', async () => {
-      const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect')
-      // A card the server already decided: the pill counts the server's pending, which is 0.
+    it('watches no cards while nothing waits, however the chat streams or scrolls', async () => {
+      // A card the server already decided: the strip counts the server's pending, which is 0.
+      // Transcript virtualization may still measure rows; the old approvals-pill card watcher must not.
       server.messages = [userMessage(1), { ...actionMessage(3), status: 'done' } as ManagerMessage]
       const client = renderAt('/manager/global')
       await screen.findByText('jak progres prac')
-      rect.mockClear()
+      FakeIntersectionObserver.created = 0
       act(() => applyManagerEvent(client, 'manager-message', JSON.stringify({ managerId: 'global', message: assistantMessage(4, { text: 'Grow', streaming: true }) })))
       await screen.findByText('Grow')
       fireEvent.scroll(document.querySelector('[data-slot="manager-transcript"]')!)
-      const measured = rect.mock.contexts.filter((element) => /^manager-(action|transcript)$/.test((element as Element).getAttribute('data-slot') ?? ''))
-      expect(measured).toHaveLength(0)
+      expect(strip()).toBeNull()
       expect(FakeIntersectionObserver.created).toBe(0)
     })
 

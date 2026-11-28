@@ -619,12 +619,11 @@ function BudgetFields(props: {
           {fields.map(({ key, label }) => (
             <label key={key} className="flex flex-col gap-1 text-meta text-muted-foreground">
               <span>{label}</span>
+              {/* USD ceilings are decimals — text + inputMode, not IntegerStepper / type=number. */}
               <input
                 id={`${prefix}-${key}`}
                 data-slot={`${prefix}-${key}`}
-                type="number"
-                min={0}
-                step="any"
+                type="text"
                 inputMode="decimal"
                 disabled={disabled}
                 className="w-full rounded-md border border-border bg-background px-2 py-1.5 font-mono text-label text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"

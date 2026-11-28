@@ -3,18 +3,19 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { createQueryClient } from '@/api/query-client'
-import type {
-  GithubComment,
-  GithubCommentsData,
-  GithubData,
-  GithubItem,
-  HealthResponse,
-  ProviderStatusResponse,
-  Runner,
-  Skill,
-  WorkflowsResponse,
+import {
+  setApiScope,
+  type GithubComment,
+  type GithubCommentsData,
+  type GithubData,
+  type GithubItem,
+  type HealthResponse,
+  type ProviderStatusResponse,
+  type Runner,
+  type Skill,
+  type WorkflowsResponse,
 } from '@open-mercato/cezar-api-client'
+import { createQueryClient } from '@/api/query-client'
 import { Toaster, resetToasts } from '@/components/ui/toaster'
 import { githubTaskRef } from '@/lib/github-task'
 
@@ -39,11 +40,15 @@ beforeEach(() => {
   // The #408 follow-up persistence (remembered selection + per-item draft) is localStorage-
   // backed and jsdom's localStorage survives across tests in this file — start every test clean.
   localStorage.clear()
+  // Module-level client scope survives across files in a worker when isolation is thin; a leftover
+  // `/api/v1/p/<id>/runs` spelling misses the Related tasks stub key and yields 0 rows (#1048).
+  setApiScope(null)
 })
 
 afterEach(() => {
   act(() => resetToasts())
   cleanup()
+  setApiScope(null)
   vi.unstubAllGlobals()
 })
 
@@ -331,10 +336,36 @@ function refRun(id: string, createdAt: string, over: Record<string, unknown> = {
 }
 
 function relatedFetch(runs: unknown[]) {
-  const github = { ...health(['claude']), repo: { root: '/repo', branch: 'main', remote: 'https://github.com/acme/demo.git' }, forge: { kind: 'github' } }
+  const github = {
+    ...health(['claude']),
+    repo: { root: '/repo', branch: 'main', remote: 'https://github.com/acme/demo.git' },
+    forge: { kind: 'github' },
+  }
+  const serveRuns = () => jsonResponse(runs)
   stubFetch({
-    'GET /api/v1/runs': () => jsonResponse(runs),
+    'GET /api/v1/runs': serveRuns,
+    // Typed client spells `/p/default/runs` before `unscoped()`; keep both keys so a stale
+    // module scope cannot miss the fixture and leave Related tasks empty.
+    'GET /api/v1/p/default/runs': serveRuns,
     'GET /api/v1/health': () => jsonResponse(github),
+    'GET /api/v1/projects': () =>
+      jsonResponse({
+        projects: [
+          {
+            id: 'default',
+            name: 'demo',
+            root: '/repo',
+            addedAt: '2026-01-01T00:00:00.000Z',
+            lastOpenedAt: '2026-01-01T00:00:00.000Z',
+            source: 'local',
+            status: 'ok',
+            forge: 'github',
+            repoUrl: 'https://github.com/acme/demo',
+          },
+        ],
+        bootProject: 'default',
+        projectsDir: '/projects',
+      }),
   })
 }
 

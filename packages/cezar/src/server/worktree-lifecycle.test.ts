@@ -44,7 +44,8 @@ describe('worktree lifecycle API', () => {
     const res=await request('/worktree-lifecycle/operations',{requestId:randomUUID(),runId,intent:'remove-worktree'});
     expect(res.status).toBe(202);
     const {operation}=lifecycleOperationResponseSchema.parse(await res.json());
-    await vi.waitFor(async()=>expect((await coordinator.operation(operation.id)).state).toBe('needs_attention'));
+    // Real bash exit under a saturated suite; waitFor's 1s default flakes independently of testTimeout.
+    await vi.waitFor(async()=>expect((await coordinator.operation(operation.id)).state).toBe('needs_attention'),{timeout:15_000,interval:25});
     return coordinator.operation(operation.id);
   }
   it('keeps hook-free legacy deletion and its original response',async()=>{
@@ -75,8 +76,17 @@ describe('worktree lifecycle API', () => {
       const res=await apiRequest(app,`/api/v1${prefix}/worktree-lifecycle?attentionOnly=true&limit=1`);
       expect(res.status).toBe(200);expect(lifecycleListResponseSchema.parse(await res.json()).worktrees[0]?.operation?.id).toBe(operation.id);
     }
-    const output=await request(`/worktree-lifecycle/operations/${operation.id}/output?afterSeq=0&limit=1`);
-    expect(output.status).toBe(200);expect(await output.json()).toMatchObject({items:[{text:expect.stringContaining('fixture-output')}],nextSeq:expect.any(Number)});
+    // limit=1 exercises paging; StreamRedaction may park a secret-prefix tail in a later
+    // frame when the env carries matching credentials, so the content check joins pages.
+    const paged=await request(`/worktree-lifecycle/operations/${operation.id}/output?afterSeq=0&limit=1`);
+    expect(paged.status).toBe(200);
+    const first=await paged.json() as {items:Array<{text:string;seq:number}>;nextSeq:number};
+    expect(first.items).toHaveLength(1);
+    expect(first.nextSeq).toEqual(expect.any(Number));
+    const full=await request(`/worktree-lifecycle/operations/${operation.id}/output?afterSeq=0`);
+    expect(full.status).toBe(200);
+    const frames=await full.json() as {items:Array<{text:string}>};
+    expect(frames.items.map((item)=>item.text).join('')).toContain('fixture-output');
     expect((await request(`/worktree-lifecycle/operations/${operation.id}/actions`,{requestId:randomUUID(),expectedRevision:operation.revision-1,action:'force-delete'})).status).toBe(409);
     const res=await request(`/worktree-lifecycle/operations/${operation.id}/actions`,{requestId:randomUUID(),expectedRevision:operation.revision,action:'keep-worktree'});
     expect(res.status).toBe(202);expect(await res.json()).toMatchObject({operation:{state:'kept'}});expect(existsSync(path)).toBe(true);
@@ -86,7 +96,7 @@ describe('worktree lifecycle API', () => {
     const input={requestId:randomUUID(),runId,intent:'reclaim'};
     const first=await request('/worktree-lifecycle/operations',input);
     const {operation}=lifecycleOperationResponseSchema.parse(await first.json());
-    await vi.waitFor(async()=>expect((await coordinator.operation(operation.id)).state).toBe('needs_attention'));
+    await vi.waitFor(async()=>expect((await coordinator.operation(operation.id)).state).toBe('needs_attention'),{timeout:15_000,interval:25});
     const duplicate=await request('/worktree-lifecycle/operations',input);
     expect(duplicate.status).toBe(202);expect(await duplicate.json()).toMatchObject({operation:{id:operation.id}});
     expect((await request('/worktree-lifecycle/operations',{...input,intent:'delete-task'})).status).toBe(409);

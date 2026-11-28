@@ -145,6 +145,7 @@ describe('AppShell', () => {
       'Git',
       'GitHub',
       'Assets',
+      'Releases',
       'Automations',
       'Skills',
       'Workflows',
@@ -156,6 +157,7 @@ describe('AppShell', () => {
       '/git',
       '/github',
       '/assets',
+      '/releases',
       '/automations',
       '/skills',
       '/workflows',
@@ -782,7 +784,7 @@ describe('AppShell', () => {
       const plus = within(rail).getByRole('link', { name: 'New task' })
       expect(plus.getAttribute('href')).toBe('/new')
       expect(plus.getAttribute('data-variant')).toBe('contrast')
-      for (const label of ['Now', 'Tasks', 'Git', 'GitHub', 'Assets', 'Automations', 'Skills', 'Workflows', 'Inbox', 'Settings']) {
+      for (const label of ['Now', 'Tasks', 'Git', 'GitHub', 'Assets', 'Releases', 'Automations', 'Skills', 'Workflows', 'Inbox', 'Settings']) {
         expect(within(rail).getByRole('link', { name: label })).toBeTruthy()
       }
       expect(within(rail).getByRole('link', { name: 'Git' }).getAttribute('aria-current')).toBe('page')

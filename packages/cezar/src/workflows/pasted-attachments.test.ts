@@ -575,13 +575,27 @@ describe('pasted screenshots materialize to disk and reach the agent as file pat
     manager = new RunManager(store, repoRoot);
   });
 
-  afterAll(() => {
+  /** Cancel anything still live and wait until the manager drops it before deleting the
+   *  fixture — a late check-output must not append into a vanished store (#1105). */
+  async function disposeFixture(mgr: RunManager, data: RunStore, root: string): Promise<void> {
+    for (const run of data.listRuns()) {
+      if (mgr.isActive(run.id)) await mgr.cancelAndWait(run.id);
+    }
+    const deadline = Date.now() + 10_000;
+    while (data.listRuns().some((run) => mgr.isActive(run.id)) && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    mgr.dispose();
+    data.flush();
+    rmSync(root, { recursive: true, force: true });
+  }
+
+  afterAll(async () => {
     for (const [key, value] of Object.entries(savedEnv)) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
-    store.flush();
-    rmSync(repoRoot, { recursive: true, force: true });
+    await disposeFixture(manager, store, repoRoot);
   });
 
   function readStdinLines(): Array<{ userText: string; imageCount: number }> {
@@ -1065,9 +1079,7 @@ describe('pasted screenshots materialize to disk and reach the agent as file pat
     expect(existsSync(filePath)).toBe(true);
     expect(readFileSync(filePath).equals(Buffer.from(TINY_PNG_B64, 'base64'))).toBe(true);
 
-    liveManager.finish(record.id);
-    liveStore.flush();
-    rmSync(liveRepoRoot, { recursive: true, force: true });
+    await disposeFixture(liveManager, liveStore, liveRepoRoot);
   }, 30_000);
 
   it('does not advertise a library that appeared after the live session failed to grant it', async () => {
@@ -1113,9 +1125,7 @@ describe('pasted screenshots materialize to disk and reach the agent as file pat
     expect(followUp?.userText).not.toContain(`kept under their original names in ${blockedLibrary}`);
     expect(existsSync(join(blockedLibrary, 'late.png'))).toBe(true);
 
-    liveManager.finish(record.id);
-    liveStore.flush();
-    rmSync(liveRepoRoot, { recursive: true, force: true });
+    await disposeFixture(liveManager, liveStore, liveRepoRoot);
   }, 30_000);
 
   /** Continue takes a prompt of its own, and the composer that writes it is a full composer —
@@ -1167,5 +1177,7 @@ describe('pasted screenshots materialize to disk and reach the agent as file pat
     expect(ndjson).not.toContain(TINY_PNG_B64);
 
     manager.finish(record.id);
+    // Finish is async; wait for settlement so afterAll does not rmSync under a late emit (#1105).
+    await waitForStatus(record.id, ['done', 'review', 'failed', 'cancelled']);
   }, 40_000);
 });

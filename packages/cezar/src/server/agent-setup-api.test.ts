@@ -7,6 +7,7 @@ import { RunStore } from '../runs/store.ts';
 import type { RunManager } from '../workflows/run.ts';
 import { agentSetupRoutes } from './agent-setup-routes.ts';
 import { apiRequest } from './loopback-request.testkit.ts';
+import { notInstalledProviderAuth } from './provider-auth.testkit.ts';
 import { createApp, type ServerDeps } from './server.ts';
 import type { PtyBinding, PtyProcess, PtySpawnOptions } from './terminal/pty-module.ts';
 import { TerminalSessions } from './terminal/sessions.ts';
@@ -42,6 +43,9 @@ describe('/api/v1/providers/setup', () => {
     manager: {} as RunManager,
     version: '0.0.0-test',
     terminalSessions: sessions,
+    // Setup POSTs call status({ refresh: true }); a real probe's 10s CLI timeouts blow the
+    // suite budget under load. Missing agents is the fixture this file pins.
+    providerAuth: notInstalledProviderAuth(),
     agentSetupProbeEnv: async () => ({ platform: 'linux', npm: true, npmGlobalWritable: true, curl: true, sudo: false }),
     ...overrides,
   });
@@ -69,9 +73,6 @@ describe('/api/v1/providers/setup', () => {
     delete process.env.CEZ_TERMINAL;
     delete process.env.CEZ_SINGLE_PROJECT;
     delete process.env.CEZ_DRY_RUN;
-    // Every provider reads as missing, so `install` is allowed and `login` is refused.
-    process.env.PATH = join(repoRoot, 'empty');
-    process.env.CEZ_CLAUDE_BIN = join(repoRoot, 'no-claude');
   });
 
   afterEach(() => {

@@ -132,13 +132,20 @@ describe('branch naming instructions', () => {
     process.env.CEZ_AUTONAME = '0';
     const root = fixtureRepo({ branchNaming: 'start with feature/' });
     const store = RunStore.open(join(root, '.ai/cezar'));
-    const manager = new RunManager(store, root);
+    // A hung wait would burn this whole budget; the fork must finish well under it.
+    const manager = new RunManager(store, root, { branchNameWaitMs: 8_000 });
     try {
       const started = Date.now();
       const record = manager.startRun(CHECK_ONLY, { task: 'implement the cr fixes' });
       await waitForDone(store, record.id);
       expect(store.getRun(record.id)?.branch).toBe(`cez/${record.id.slice(0, 8)}`);
-      expect(Date.now() - started).toBeLessThan(4_000);
+      const notes = store.readEvents(record.id).filter((e) => e.type === 'note').map((e) => String(e.message));
+      // Naming off must skip the wait slot — no timeout note and no "namer answered nothing".
+      expect(notes.some((n) => n.includes('not ready in time'))).toBe(false);
+      expect(notes.some((n) => n.includes('namer answered no branch name'))).toBe(false);
+      // BRANCH_NAME_WAIT_MS is 30s in production; under a busy suite the worktree alone
+      // can take a few seconds, so keep this well under the injected 8s wait budget.
+      expect(Date.now() - started).toBeLessThan(8_000);
     } finally {
       manager.dispose();
       store.flush();

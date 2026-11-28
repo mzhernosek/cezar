@@ -142,12 +142,24 @@ describe('trunk-based projects', { timeout: 20_000 }, () => {
     await waitFor(record.id, (r) => r?.status === 'waiting');
     await manager.land(record.id);
     await waitFor(record.id, (r) => r?.status === 'done');
-    writeConfig({ taskWorkspace: 'in-place', landing: 'auto', requiredChecks: ['sleep 1'] });
+    // Gate the required check so mid-landing is observed without a wall-clock race
+    // (a fixed sleep flakes under a saturated worker pool).
+    const entered = join(repoRoot, '.ai/cezar/land-entered');
+    const release = join(repoRoot, '.ai/cezar/land-release');
+    const script = join(repoRoot, '.ai/cezar/land-gate.cjs');
+    writeFileSync(
+      script,
+      `const fs=require('fs');fs.writeFileSync(${JSON.stringify(entered)},'');let n=0;const t=setInterval(()=>{if(fs.existsSync(${JSON.stringify(release)})){clearInterval(t);process.exit(0)}if(++n>500){clearInterval(t);process.exit(1)}},20);`,
+    );
+    writeConfig({ taskWorkspace: 'in-place', landing: 'auto', requiredChecks: [`node ${script}`] });
     writeFileSync(join(repoRoot, 'person.md'), 'later\n');
     const landing = manager.land(record.id);
-    await new Promise((r) => setTimeout(r, 300));
+    const deadline = Date.now() + 10_000;
+    while (!existsSync(entered) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25));
+    expect(existsSync(entered)).toBe(true);
     // Mid-landing, the checkout is taken: another Commit — or a queued in-place task — waits.
     expect(await manager.land(record.id)).toMatchObject({ outcome: 'busy' });
+    writeFileSync(release, '');
     expect(await landing).toMatchObject({ outcome: 'landed' });
     expect(await manager.land(record.id)).toEqual({ outcome: 'nothing', message: 'nothing to commit' });
   }, 30_000);
@@ -157,8 +169,15 @@ describe('trunk-based projects', { timeout: 20_000 }, () => {
     const before = await head();
     const record = manager.startRun(SINGLE_STEP, { task: 'mock:pause' });
     writeFileSync(join(repoRoot, 'person.md'), 'half-done\n');
-    // Finish answers false until the session is open; the mock's turn then holds ~2 s.
-    await waitFor(record.id, (r) => r?.status === 'running' && manager.finish(record.id), 1_500);
+    // Status flips to `running` before the session opens (repo lease + spawn). Finish
+    // answers false until then; under a saturated worker pool that gap outruns a short
+    // wall-clock wait. Wait for the open session itself — mock:pause then holds ~2 s.
+    const live = () =>
+      (manager as unknown as { active: Map<string, { session?: { readonly open: boolean } }> }).active.get(
+        record.id,
+      );
+    await waitFor(record.id, (r) => r?.status === 'running' && live()?.session?.open === true);
+    expect(manager.finish(record.id)).toBe(true);
     await new Promise((r) => setTimeout(r, 300));
     expect(store.getRun(record.id)?.landing).toBeUndefined();
     expect(await head()).toBe(before);

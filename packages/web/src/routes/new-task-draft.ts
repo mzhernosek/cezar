@@ -387,9 +387,13 @@ export function readDraft(projectId: string | null = null): NewTaskDraft {
 
 export function writeDraft(next: NewTaskDraft, projectId: string | null = null): void {
   const key = storageKey(projectId)
-  cache.set(key, { ...next })
+  // Same coerce as a cold localStorage read: a partial write (older callers, a hand-edited
+  // shape) must still leave every sentinel in place, or `clearStartedDraft`'s keep-the-pills
+  // destructure drops routing mode/strategy/risk that were simply never named.
+  const draft = normalize(next)
+  cache.set(key, draft)
   try {
-    localStorage.setItem(key, JSON.stringify(next))
+    localStorage.setItem(key, JSON.stringify(draft))
   } catch {
     // Storage disabled/full — the in-memory cache still survives navigation this session.
   }

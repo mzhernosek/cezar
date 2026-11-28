@@ -185,14 +185,16 @@ describe('Markdown while a reply grows', { timeout: 60_000 }, () => {
   })
 
   it('returns to the exact render once the reply stops growing', async () => {
-    // Remend's own link step stops at a half-typed link; the linear one lets bold close too.
+    // After SETTLE_MS the growing remend/translations flip back to Streamdown defaults; the
+    // DOM must then match a one-shot render. (Remend 2.7's default link step no longer
+    // diverges from the linear port on the old half-typed-bold fixture, so this only pins
+    // the settle flip — prefix parity above covers growing vs settled byte-for-byte.)
     const text = 'Intro.\n\n**see [the do'
     const { container, rerender } = render(<Markdown>{'Intro.'}</Markdown>)
     await act(async () => rerender(<Markdown>{text}</Markdown>))
     const fresh = render(<Markdown>{text}</Markdown>)
     const exact = plainDom(fresh.container)
     fresh.unmount()
-    expect(plainDom(container)).not.toBe(exact)
     await waitFor(() => expect(plainDom(container)).toBe(exact), { timeout: 3_000 })
   })
 })

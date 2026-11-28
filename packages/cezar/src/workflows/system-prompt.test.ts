@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { AUTOMATIONS_PROMPT } from '../automations/prompts.ts';
 import { composeDispatchPrompt } from '../dispatch/prompts.ts';
 import { HANDOFF_INSTRUCTIONS, HANDOFF_ONLY_INSTRUCTIONS } from '../handoff.ts';
@@ -211,11 +211,29 @@ describe('systemPrompt end-to-end (dry run)', () => {
     });
   });
 
-  afterAll(() => {
+  // Several cases startRun without waiting (namer/marker probes). Under maxParallel:1 that
+  // leaves the next runToEnd queued behind them — under a saturated suite it times out.
+  async function drainActive(): Promise<void> {
+    for (const run of store.listRuns()) {
+      if (manager.isActive(run.id)) await manager.cancelAndWait(run.id);
+    }
+    const deadline = Date.now() + 10_000;
+    while (store.listRuns().some((run) => manager.isActive(run.id)) && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+  }
+
+  afterEach(async () => {
+    await drainActive();
+  });
+
+  afterAll(async () => {
     for (const [key, value] of Object.entries(savedEnv)) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
+    await drainActive();
+    manager.dispose();
     store.flush();
     rmSync(repoRoot, { recursive: true, force: true });
   });
@@ -248,7 +266,7 @@ describe('systemPrompt end-to-end (dry run)', () => {
     writeFileSync(argsFile, '', 'utf8'); // fresh capture per run
     const record = manager.startRun(selectedWorkflow, input);
     const terminal = new Set(['done', 'review', 'failed', 'cancelled']);
-    const deadline = Date.now() + 20_000;
+    const deadline = Date.now() + 30_000;
     while (!terminal.has(store.getRun(record.id)?.status ?? '')) {
       if (Date.now() > deadline) throw new Error('run did not finish in time');
       await new Promise((r) => setTimeout(r, 100));
@@ -256,10 +274,30 @@ describe('systemPrompt end-to-end (dry run)', () => {
     return record.id;
   }
 
-  function capturedSystemPrompt(index = 0): string {
-    const lines = readFileSync(argsFile, 'utf8').trim().split('\n');
-    expect(lines.length).toBeGreaterThan(index);
-    const argv = JSON.parse(lines[index] as string) as string[];
+  /**
+   * The mock appends one JSON argv per spawn. A large `--append-system-prompt`
+   * line can be visible mid-write under a saturated worker pool — wait until
+   * `JSON.parse` succeeds rather than trusting line count alone.
+   */
+  async function waitForCapturedArgv(index: number, timeoutMs = 20_000): Promise<string[]> {
+    const deadline = Date.now() + timeoutMs;
+    let lastErr: unknown;
+    while (Date.now() < deadline) {
+      const lines = readFileSync(argsFile, 'utf8').trim().split('\n');
+      if (lines.length > index) {
+        try {
+          return JSON.parse(lines[index] as string) as string[];
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    if (lastErr instanceof Error) throw lastErr;
+    throw new Error(`captured argv[${index}] did not arrive in time`);
+  }
+
+  function systemPromptFromArgv(argv: string[]): string {
     const idx = argv.indexOf('--append-system-prompt');
     expect(idx).toBeGreaterThanOrEqual(0);
     const prompt = argv[idx + 1] as string;
@@ -267,6 +305,12 @@ describe('systemPrompt end-to-end (dry run)', () => {
     // these tests assert workflow composition before that transport decoration.
     const suffix = `\n\n---\n\n${CLAUDE_HEADLESS_GUIDANCE}`;
     return prompt.endsWith(suffix) ? prompt.slice(0, -suffix.length) : prompt;
+  }
+
+  function capturedSystemPrompt(index = 0): string {
+    const lines = readFileSync(argsFile, 'utf8').trim().split('\n');
+    expect(lines.length).toBeGreaterThan(index);
+    return systemPromptFromArgv(JSON.parse(lines[index] as string) as string[]);
   }
 
   it('dispatch on (the default): every task is taught the cez task CLI ahead of the base prompt', async () => {
@@ -480,7 +524,7 @@ describe('systemPrompt end-to-end (dry run)', () => {
     for (const event of textEvents) {
       expect(String(event.text)).not.toMatch(/^CEZ:(?:PR|ISSUE|TITLE)=/m);
     }
-  }, 30_000);
+  }, 60_000);
 
   it('a user rename made before the namer answers is never overwritten', async () => {
     writeFileSync(argsFile, '', 'utf8');
@@ -489,7 +533,7 @@ describe('systemPrompt end-to-end (dry run)', () => {
     store.updateRun(record.id, { title: 'My name', titleSummary: 'My name', titleOrigin: 'user' });
 
     const terminal = new Set(['done', 'review', 'failed', 'cancelled']);
-    const deadline = Date.now() + 20_000;
+    const deadline = Date.now() + 30_000;
     while (!terminal.has(store.getRun(record.id)?.status ?? '')) {
       if (Date.now() > deadline) throw new Error('run did not finish in time');
       await new Promise((resolve) => setTimeout(resolve, 100));
@@ -588,15 +632,11 @@ describe('systemPrompt end-to-end (dry run)', () => {
     expect(manager.continueRun(id, { text: 'continue without generating follow-ups' })).toEqual({
       ok: true,
     });
-    const deadline = Date.now() + 20_000;
-    while (readFileSync(argsFile, 'utf8').trim().split('\n').length < 2) {
-      if (Date.now() > deadline) throw new Error('continuation did not start in time');
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    expect(capturedSystemPrompt(1)).toBe(
+    const continued = systemPromptFromArgv(await waitForCapturedArgv(1));
+    expect(continued).toBe(
       composeSystemPrompt(CONFIG_PROMPT, artifactsLine(repoRoot, id), HANDOFF_ONLY_INSTRUCTIONS),
     );
-    expect(capturedSystemPrompt(1)).not.toContain('CEZ_TODOS_FILE');
+    expect(continued).not.toContain('CEZ_TODOS_FILE');
     const demoDeadline = Date.now() + 10_000;
     while (!existsSync(demo) && Date.now() < demoDeadline) await new Promise((r) => setTimeout(r, 50));
     expect(existsSync(demo)).toBe(true);
@@ -654,11 +694,27 @@ describe('the global follow-up gate (dry run)', () => {
     });
   });
 
-  afterAll(() => {
+  async function drainActive(): Promise<void> {
+    for (const run of store.listRuns()) {
+      if (manager.isActive(run.id)) await manager.cancelAndWait(run.id);
+    }
+    const deadline = Date.now() + 10_000;
+    while (store.listRuns().some((run) => manager.isActive(run.id)) && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+  }
+
+  afterEach(async () => {
+    await drainActive();
+  });
+
+  afterAll(async () => {
     for (const [key, value] of Object.entries(savedEnv)) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
+    await drainActive();
+    manager.dispose();
     store.flush();
     rmSync(repoRoot, { recursive: true, force: true });
   });
@@ -674,7 +730,7 @@ describe('the global follow-up gate (dry run)', () => {
     writeFileSync(argsFile, '', 'utf8');
     const record = manager.startRun(workflow, input);
     const terminal = new Set(['done', 'review', 'failed', 'cancelled']);
-    const deadline = Date.now() + 20_000;
+    const deadline = Date.now() + 30_000;
     while (!terminal.has(store.getRun(record.id)?.status ?? '')) {
       if (Date.now() > deadline) throw new Error('run did not finish in time');
       await new Promise((r) => setTimeout(r, 100));

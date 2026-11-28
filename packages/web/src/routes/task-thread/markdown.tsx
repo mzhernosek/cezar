@@ -265,11 +265,12 @@ type RemendOptions = NonNullable<ComponentProps<typeof Streamdown>['remend']>
  * While a reply grows, remend's quadratic `links` step is swapped for the linear port. Unlike
  * remend's own it does not stop the later steps after closing a half-typed link, so a growing
  * reply may briefly differ in that corner — which is why the settled render goes back to
- * Streamdown's defaults (`useGrowing`).
+ * Streamdown's defaults (`useGrowing`). Image completion stays on: Streamdown 2.7's settled
+ * path turns a half-typed `![` into a placeholder, and the growing path must match it byte
+ * for byte or the prefix-parity test (and the settle flip) disagree.
  */
 const GROWING_REMEND: RemendOptions = {
   links: false,
-  images: false,
   handlers: [{ name: 'links-linear', handle: completeIncompleteLink, priority: 20 }],
 }
 // Streamdown's memo ignores `remend`; `translations` it compares by JSON, and `{}` renders the
@@ -370,6 +371,10 @@ export const Markdown = memo(function Markdown({
       // Streamdown's own sanitizing default for every other caller.
       {...(urlTransform ? { urlTransform } : {})}
       controls={CONTROLS}
+      // Streamdown 2.7 defaults to 300/400px caps — fine for a card, wrong in a scrolling
+      // thread where a tall table or fence would nest a second scrollport under the message list.
+      tableMaxHeight={0}
+      codeBlockMaxHeight={0}
       lineNumbers={false}
       {...(growing
         ? { remend: GROWING_REMEND, translations: GROWING_TRANSLATIONS }

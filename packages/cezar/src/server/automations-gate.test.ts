@@ -111,13 +111,15 @@ describe('automations gate (#801, default-on since spec 2026-09-14)', () => {
     // `.route('/', …)` alongside a dozen unrelated sub-apps, so a guard registered as `use('*')`
     // instead of on explicit paths would 409 the ENTIRE `/api/v1` surface — including the
     // CORS-open discovery route the cockpit boots from.
+    // createApp + four neighbour probes is ~2s alone; the default 5s it-timeout flakes when the
+    // full suite saturates the machine (same class as the worktree admission-slot flake).
     it('gates only its own family — health and its neighbours are untouched', async () => {
       const built = app();
       expect((await apiRequest(built, '/api/v1/health')).status).toBe(200);
       expect((await apiRequest(built, '/api/v1/runs')).status).toBe(200);
       expect((await apiRequest(built, '/api/v1/todos')).status).toBe(200);
       expect((await apiRequest(built, '/api/v1/workflows')).status).toBe(200);
-    });
+    }, 20_000);
 
     it('gates the project-scoped mirror too, not just the boot alias', async () => {
       const res = await apiRequest(app(), '/api/v1/p/default/automations');
