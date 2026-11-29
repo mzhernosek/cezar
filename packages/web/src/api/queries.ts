@@ -33,6 +33,7 @@ import {
   getConfig,
   getRoutingDecisions,
   getRoutingPolicies,
+  getRoutingModels,
   getReleases,
   getGithub,
   getGithubChecks,
@@ -304,6 +305,7 @@ export const queryKeys = {
   /** Settings → Routing + task decision history (UX-601). */
   routing: {
     policies: () => [queryScope(), 'routing', 'policies'] as const,
+    models: (runner: Runner) => [queryScope(), 'routing', 'models', runner] as const,
     decisions: (taskId: string) => [queryScope(), 'routing', 'decisions', taskId] as const,
   },
   /** Release dashboard (UX-602). */
@@ -859,6 +861,7 @@ function useAgentProfileMutation<TVariables>(
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.agentProfiles }),
         queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.projects }),
+        queryClient.invalidateQueries({ predicate: (query) => query.queryKey[1] === 'routing' && query.queryKey[2] === 'models' }),
       ])
     },
   })
@@ -941,6 +944,7 @@ export function useConnectAgentAccount() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.agentProfiles }),
         queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.providerStatus }),
+        queryClient.invalidateQueries({ predicate: (query) => query.queryKey[1] === 'routing' && query.queryKey[2] === 'models' }),
       ])
     },
   })
@@ -1363,6 +1367,17 @@ export function useRoutingPolicies() {
   return useQuery({
     queryKey: queryKeys.routing.policies(),
     queryFn: ({ signal }) => getRoutingPolicies({ signal }),
+  })
+}
+
+export function useRoutingModels(runner: Runner, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.routing.models(runner),
+    queryFn: ({ signal }) => runnerDiscoversModels(runner)
+      ? getRoutingModels(runner, { signal })
+      : Promise.reject(new Error(`${runner} has no model catalog`)),
+    staleTime: 5 * 60 * 1_000,
+    enabled: enabled && runnerDiscoversModels(runner),
   })
 }
 

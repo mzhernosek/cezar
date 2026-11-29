@@ -314,6 +314,7 @@ describe('TASK-102 create Auto/Manual through the published contract', () => {
       },
     })
     expect((postedRun() as { taskMetadata: Record<string, unknown> }).taskMetadata).not.toHaveProperty('manualRunner')
+    expect(requests.some((r) => r.url.endsWith('/routing/simulate'))).toBe(false)
     await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/tasks/run-routing'))
   })
 
@@ -358,7 +359,7 @@ describe('TASK-102 create Auto/Manual through the published contract', () => {
     expect(requests.some((r) => r.url.endsWith('/routing/simulate'))).toBe(false)
   })
 
-  it('shows an admission error in the composer when Auto is blocked', async () => {
+  it('shows an admission error when an explicit routing preview is blocked', async () => {
     setViewport(1280)
     serve({ simulate: blockedSimulation })
     writeDraft({
@@ -370,7 +371,7 @@ describe('TASK-102 create Auto/Manual through the published contract', () => {
     renderNewTask()
     await ready()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start task' }))
+    fireEvent.click(screen.getByRole('button', { name: /simulate/i }))
 
     await waitFor(() => {
       const alert = screen.getByRole('alert')

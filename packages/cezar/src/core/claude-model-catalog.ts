@@ -10,7 +10,8 @@ export interface ClaudeModelDiscoveryOptions {
   cwd: string;
   bin?: string;
   timeoutMs?: number;
-  spawn?: (bin: string, cwd: string) => ChildProcessWithoutNullStreams;
+  env?: Record<string, string>;
+  spawn?: (bin: string, cwd: string, env?: Record<string, string>) => ChildProcessWithoutNullStreams;
 }
 
 /**
@@ -98,10 +99,10 @@ const DISCOVERY_ARGS = [
   '--no-session-persistence',
 ];
 
-function spawnClaudeProbe(bin: string, cwd: string): ChildProcessWithoutNullStreams {
+function spawnClaudeProbe(bin: string, cwd: string, extraEnv?: Record<string, string>): ChildProcessWithoutNullStreams {
   return nodeSpawn(...spawnableCommand(bin, DISCOVERY_ARGS), {
     cwd,
-    env: buildChildEnv({ backend: 'claude' }),
+    env: buildChildEnv({ backend: 'claude', extraEnv }),
     stdio: ['pipe', 'pipe', 'pipe'],
   });
 }
@@ -121,10 +122,8 @@ function spawnClaudeProbe(bin: string, cwd: string): ChildProcessWithoutNullStre
 export async function discoverClaudeModels(
   options: ClaudeModelDiscoveryOptions,
 ): Promise<ModelOption[]> {
-  const child = (options.spawn ?? spawnClaudeProbe)(
-    resolveClaudeExecutable(options.bin),
-    options.cwd,
-  );
+  const bin = resolveClaudeExecutable(options.bin);
+  const child = (options.spawn ?? spawnClaudeProbe)(bin, options.cwd, options.env);
 
   // A probe reads only stdout, but an undrained stderr pipe fills and wedges the child, and an
   // unhandled stream `error` would take the whole server down with it.

@@ -8,6 +8,8 @@ import {
   routingSimulationSchema,
   routingSimulateRequestSchema,
   setRoutingPoliciesInputSchema,
+  runnerModelCatalogResponseSchema,
+  routingModelsQuerySchema,
 } from '@open-mercato/cezar-contract';
 import type { AppType } from './app-type.ts';
 
@@ -30,6 +32,7 @@ describe('the routing contract matches its routes', () => {
 
   type Simulate200 = InferResponseType<(typeof client.api.v1.routing.simulate)['$post'], 200>;
   type PoliciesGet200 = InferResponseType<(typeof client.api.v1.routing.policies)['$get'], 200>;
+  type ModelsGet200 = InferResponseType<(typeof client.api.v1.routing.models)['$get'], 200>;
   type PoliciesPut200 = InferResponseType<(typeof client.api.v1.routing.policies)['$put'], 200>;
   type Decisions200 = InferResponseType<
     (typeof client.api.v1.routing.decisions)[':taskId']['$get'],
@@ -40,6 +43,8 @@ describe('the routing contract matches its routes', () => {
     Assert<Exact<z.infer<typeof routingSimulationSchema>, Simulate200>>,
     Assert<Exact<z.input<typeof routingSimulateRequestSchema>, Parameters<typeof client.api.v1.routing.simulate.$post>[0]['json']>>,
     Assert<Exact<z.infer<typeof routingPoliciesResponseSchema>, PoliciesGet200>>,
+    Assert<Exact<z.infer<typeof runnerModelCatalogResponseSchema>, ModelsGet200>>,
+    Assert<Exact<z.input<typeof routingModelsQuerySchema>, Parameters<typeof client.api.v1.routing.models.$get>[0]['query']>>,
     Assert<Exact<z.infer<typeof routingPoliciesResponseSchema>, PoliciesPut200>>,
     Assert<Exact<z.input<typeof setRoutingPoliciesInputSchema>, Parameters<typeof client.api.v1.routing.policies.$put>[0]['json']>>,
     Assert<Exact<z.infer<typeof routingDecisionsResponseSchema>, Decisions200>>,

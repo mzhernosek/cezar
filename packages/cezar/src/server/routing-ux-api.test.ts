@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appendRoutingDecision } from '../routing/decision-journal.ts';
 import { ROUTER_POLICY_VERSION } from '../routing/router.ts';
 import { RunStore } from '../runs/store.ts';
@@ -46,12 +46,39 @@ describe('UX-601 routing policies and decisions HTTP', () => {
     });
   });
 
+  it('persists the configured routing agent and model', async () => {
+    const response = await apiRequest(app, '/api/v1/routing/policies', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ project: { router: { runner: 'codex', model: 'model-a' } } }),
+    });
+    expect(response.status).toBe(200);
+    expect((await response.json() as { project: unknown }).project).toMatchObject({ router: { runner: 'codex', model: 'model-a' } });
+  });
+
   afterEach(() => {
+    vi.restoreAllMocks();
     store.flush();
     if (previousHome === undefined) delete process.env.CEZ_HOME;
     else process.env.CEZ_HOME = previousHome;
     rmSync(root, { recursive: true, force: true });
     rmSync(home, { recursive: true, force: true });
+  });
+
+  it('serves routing models for the project-selected account', async () => {
+    const profiles = await import('../workspace/agent-profiles.ts');
+    const catalogs = await import('../core/codex-model-catalog.ts');
+    vi.spyOn(profiles, 'resolveProfileEnvForRoot').mockResolvedValue({
+      profile: { id: 'work', provider: 'codex', label: 'Work', configDir: '/work', path: '/work', isDefault: false },
+      env: { CODEX_HOME: '/work' },
+    });
+    const discover = vi.spyOn(catalogs, 'discoverCodexModels').mockResolvedValue([{ id: 'work-model', label: 'Work model', description: '' }]);
+    const response = await apiRequest(app, '/api/v1/routing/models?runner=codex');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ runner: 'codex', models: [{ id: 'work-model' }], source: 'live' });
+    expect(discover).toHaveBeenCalledWith({ cwd: root, env: { CODEX_HOME: '/work' } });
+    const bad = await apiRequest(app, '/api/v1/routing/models?runner=not-a-runner');
+    expect(bad.status).toBe(400);
   });
 
   it('GET /routing/policies returns empty layers and a disabled effective mode by default', async () => {

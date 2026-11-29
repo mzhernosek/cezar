@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { BackendCheck } from '../core/backend-detect.ts';
 import { readRoutingDecisions } from '../routing/decision-journal.ts';
+import { setRoutingModelCatalog } from '../routing/llm-router.ts';
 import { RunStore } from '../runs/store.ts';
 import { defaultAgentAccountStore } from '../workspace/agent-accounts.ts';
 import { selectProfile } from '../workspace/agent-profiles.ts';
@@ -41,6 +42,12 @@ const QUICK: WorkflowDef = {
 
 const AUTO = { schemaVersion: 1 as const, strategy: 'balanced' as const };
 const ONLY_CLAUDE: readonly BackendCheck[] = [{ name: 'claude', available: true, version: '9.9.9-test' }];
+const decide = async (_runner: unknown, input: { candidates: readonly { runner: typeof ONLY_CLAUDE[number]['name']; models: readonly string[] }[] }) => ({
+  runner: 'claude' as const,
+  ...(input.candidates[0]?.models[0] ? { model: input.candidates[0].models[0] } : {}),
+  riskClass: 'medium' as const,
+  reason: 'Suitable for this task',
+});
 
 function fixtureRepo(roots: string[], caps?: Record<string, number>): string {
   const root = mkdtempSync(join(tmpdir(), 'cez-routing-queue-'));
@@ -83,9 +90,9 @@ describe('RunManager — routing admission into the existing queue (ROUTE-206)',
   const stores: RunStore[] = [];
   let savedDryRun: string | undefined;
 
-  function project(semaphore: WorkspaceSemaphore, root: string) {
+  function project(semaphore: WorkspaceSemaphore, root: string, routingDecide: typeof decide = decide) {
     const store = RunStore.open(join(root, '.ai/cezar'), { keepLive: true });
-    const manager = new RunManager(store, root, { semaphore, routingProbes: async () => ONLY_CLAUDE });
+    const manager = new RunManager(store, root, { semaphore, routingProbes: async () => ONLY_CLAUDE, routingDecide });
     stores.push(store);
     managers.push(manager);
     return { store, manager, root };
@@ -94,9 +101,11 @@ describe('RunManager — routing admission into the existing queue (ROUTE-206)',
   beforeEach(() => {
     savedDryRun = process.env.CEZ_DRY_RUN;
     process.env.CEZ_DRY_RUN = '1';
+    setRoutingModelCatalog({ get: async (runner) => ({ runner, models: [], source: 'unavailable', stale: false }) });
   });
 
   afterEach(async () => {
+    setRoutingModelCatalog(undefined);
     for (const [index, store] of stores.entries()) {
       for (const run of store.listRuns()) {
         if (!settled.includes(run.status)) managers[index]?.cancel(run.id);
@@ -132,6 +141,50 @@ describe('RunManager — routing admission into the existing queue (ROUTE-206)',
     expect(journal[0]?.choice?.backend).toBe('claude');
   });
 
+  it('persists the model selected from the live catalog for queue recovery', async () => {
+    setRoutingModelCatalog({ get: async (runner) => ({ runner, source: 'live', stale: false, models: [{ id: 'model-a', label: 'Model A', description: '' }] }) });
+    const gate = gatedSemaphore();
+    const { store, manager } = project(gate.semaphore, fixtureRepo(roots));
+    const run = manager.startRun(QUICK, { task: 'Исправить авторизацию', taskMetadata: AUTO });
+    await gate.open(1);
+    await waitFor(() => store.getRun(run.id)?.status === 'done', 'the routed run to finish');
+    expect(store.getRun(run.id)?.model).toBe('model-a');
+    expect(store.getRun(run.id)?.routingDecision?.model).toBe('model-a');
+  });
+
+  it('clears the previous model and effort when the router chooses the native default', async () => {
+    setRoutingModelCatalog({ get: async (runner) => ({ runner, models: [], source: 'unavailable', stale: false }) });
+    const gate = gatedSemaphore();
+    const { store, manager } = project(gate.semaphore, fixtureRepo(roots));
+    const run = manager.startRun(QUICK, { task: 'Use the native default', taskMetadata: AUTO, model: 'sonnet', reasoningEffort: 'high' });
+    await gate.open(1);
+    await waitFor(() => store.getRun(run.id)?.status === 'done', 'the routed run to finish');
+    expect(store.getRun(run.id)?.model).toBeUndefined();
+    expect(store.getRun(run.id)?.reasoningEffort).toBeUndefined();
+  });
+
+  it('passes the LLM-selected model to the actual agent process', async () => {
+    setRoutingModelCatalog({ get: async (runner) => ({ runner, source: 'live', stale: false, models: [{ id: 'claude-opus-4-1', label: 'Opus', description: '' }] }) });
+    const gate = gatedSemaphore();
+    const root = fixtureRepo(roots);
+    const previous = process.env.CEZ_MOCK_ARGS_FILE;
+    const argsFile = join(root, 'agent-args.ndjson');
+    process.env.CEZ_MOCK_ARGS_FILE = argsFile;
+    try {
+      const { store, manager } = project(gate.semaphore, root);
+      const workflow: WorkflowDef = { name: 'agent-model', source: 'built-in', steps: [{ id: 'work', prompt: '{{task}}' }, { id: 'check', command: 'true' }] };
+      const run = manager.startRun(workflow, { task: 'Проверить код', taskMetadata: AUTO, worktree: false });
+      await gate.open(1);
+      await waitFor(() => settled.includes(store.getRun(run.id)?.status ?? ''), 'the agent task to finish', 30_000);
+      expect(store.getRun(run.id)?.status).toBe('done');
+      const args = JSON.parse(readFileSync(argsFile, 'utf8').trim().split('\n')[0]!) as string[];
+      expect(args[args.indexOf('--model') + 1]).toBe('claude-opus-4-1');
+    } finally {
+      if (previous === undefined) delete process.env.CEZ_MOCK_ARGS_FILE;
+      else process.env.CEZ_MOCK_ARGS_FILE = previous;
+    }
+  }, 40_000);
+
   it('keeps a manual task on the pre-routing path — no decision, no journal entry', async () => {
     const gate = gatedSemaphore();
     const { store, manager, root } = project(gate.semaphore, fixtureRepo(roots));
@@ -142,6 +195,34 @@ describe('RunManager — routing admission into the existing queue (ROUTE-206)',
 
     expect(store.getRun(run.id)?.routingDecision).toBeUndefined();
     expect(readRoutingDecisions(join(root, '.ai/cezar'), { taskId: run.id })).toHaveLength(0);
+  });
+
+  it('fails clearly when the routing model fails instead of falling back to keyword rules', async () => {
+    const gate = gatedSemaphore();
+    const { store, manager } = project(gate.semaphore, fixtureRepo(roots), async () => { throw new Error('router unavailable'); });
+    const run = manager.startRun(QUICK, { task: 'Исправить ошибку', taskMetadata: AUTO });
+    await gate.open(1);
+    await waitFor(() => store.getRun(run.id)?.status === 'failed', 'the routing failure');
+    expect(store.getRun(run.id)?.error).toContain('router unavailable');
+  });
+
+  it('does not start a task cancelled while the routing model is answering', async () => {
+    const gate = gatedSemaphore();
+    let release: (() => void) | undefined;
+    let called = false;
+    const delayed: typeof decide = async (runner, input) => {
+      called = true;
+      await new Promise<void>((resolve) => { release = resolve; });
+      return decide(runner, input);
+    };
+    const { store, manager } = project(gate.semaphore, fixtureRepo(roots), delayed);
+    const run = manager.startRun(QUICK, { task: 'cancel this', taskMetadata: AUTO });
+    await waitFor(() => called, 'the routing call to start');
+    expect(manager.cancel(run.id)).toBe(true);
+    release?.();
+    await gate.open(1);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(store.getRun(run.id)?.status).toBe('cancelled');
   });
 
   it('holds a second Auto task on the same account at its cap, and advances the queue when it frees', async () => {
@@ -175,7 +256,7 @@ describe('RunManager — routing admission into the existing queue (ROUTE-206)',
     manager.dispose();
     managers.pop();
 
-    const restarted = new RunManager(store, root, { semaphore: gate.semaphore, routingProbes: async () => ONLY_CLAUDE });
+    const restarted = new RunManager(store, root, { semaphore: gate.semaphore, routingProbes: async () => ONLY_CLAUDE, routingDecide: decide });
     managers.push(restarted);
     await restarted.recover();
 

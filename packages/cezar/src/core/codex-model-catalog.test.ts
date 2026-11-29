@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { PassThrough } from 'node:stream';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { discoverCodexModels } from './codex-model-catalog.ts';
 
 const fixtures = fileURLToPath(new URL('__fixtures__/codex/', import.meta.url));
@@ -61,6 +61,12 @@ function fakeChild(responses: unknown[] = []): {
 }
 
 describe('Codex model discovery', () => {
+  it('passes the chosen account environment to its app-server process', async () => {
+    const fake = fakeChild(fixture('model-list-success'));
+    const spawn = vi.fn(() => fake.child);
+    await discoverCodexModels({ cwd: '/repo', bin: 'codex', env: { CODEX_HOME: '/work' }, spawn });
+    expect(spawn).toHaveBeenCalledWith(expect.any(String), '/repo', { CODEX_HOME: '/work' });
+  });
   it('validates a wire response and keeps the first visible, non-blank model in server order', async () => {
     const fake = fakeChild(fixture('model-list-success'));
     await expect(discoverCodexModels({ cwd: '/repo', spawn: () => fake.child })).resolves.toEqual([

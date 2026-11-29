@@ -183,6 +183,8 @@ import {
 } from './provider-telemetry.ts';
 import { RunnerModelCatalog } from '../core/runner-model-catalog.ts';
 import { setNamerModelCatalog } from '../runs/namer-model.ts';
+import { setRoutingModelCatalog, type routeWithLlm } from '../routing/llm-router.ts';
+import { loadRoutingPolicyInput, resolveRoutingPolicyFor } from '../routing/policy.ts';
 import { currentUsage, currentTimedUsage, onUsage } from '../core/process-usage.ts';
 import { DashboardReader } from '../workspace/dashboard.ts';
 import { dashboardRoutes } from './dashboard.ts';
@@ -505,6 +507,8 @@ export interface ServerDeps {
    * already pays for — so a simulation never spawns the CLIs a second time.
    */
   backendProbes?: () => Promise<readonly BackendCheck[]>;
+  routingDecide?: typeof routeWithLlm;
+  routingProviderRefusal?: (runner: RunnerId, root: string) => Promise<string | null>;
   /** Host-wide model discovery service. Tests inject a deterministic adapter. */
   modelCatalog?: RunnerModelCatalog;
   /** Host-wide provider authentication discovery. Tests inject deterministic probes. */
@@ -1466,6 +1470,7 @@ export function createApp(deps: ServerDeps) {
   });
   // Bookkeeping calls pick their cheap model from the same discovery (#2012).
   setNamerModelCatalog(modelCatalog);
+  setRoutingModelCatalog(modelCatalog, bootRoot);
   const providerAuth = deps.providerAuth
     ?? new ProviderAuthService({ cwd: bootRoot, onInconclusive: (probe) => void reportInconclusiveProbe(probe) });
   const workspaceConfig = deps.workspaceConfig ?? {
@@ -5265,17 +5270,25 @@ export function createApp(deps: ServerDeps) {
         workflow = workflows.find((w) => w.name === parsed.data.workflow);
         if (!workflow) return c.json({ error: `unknown workflow: ${parsed.data.workflow}` }, 404);
       }
-      const fallback = parsed.data.runner ?? (await loadConfig(repoRoot)).defaultRunner;
-      const blocked = await providerActionError(providersRequiredByWorkflow(workflow, fallback), {
+      const defaultRunner = (await loadConfig(repoRoot)).defaultRunner;
+      const fallback = parsed.data.runner ?? defaultRunner;
+      const policy = loadRoutingPolicyInput({ repoRoot });
+      const routing = resolveRoutingPolicyFor({ repoRoot, ...(parsed.data.taskMetadata ? { task: parsed.data.taskMetadata } : {}) });
+      const explicitSteps = workflow.graph ? graphToSteps(workflow.graph) : workflow.steps;
+      const routingAgent = policy.project?.router?.runner ?? policy.global?.router?.runner;
+      const required = routing.mode === 'auto'
+        ? [...new Set([...(routingAgent ? [routingAgent] : []), ...explicitSteps.flatMap((step) => step.runner ? [step.runner] : [])])]
+        : providersRequiredByWorkflow(workflow, fallback);
+      const blocked = await providerActionError(required, {
         repoRoot,
-        profileFor: (provider) => (provider === fallback ? parsed.data.agentProfile : undefined),
+        profileFor: (provider) => (routing.mode !== 'auto' && provider === fallback ? parsed.data.agentProfile : undefined),
       });
       if (blocked) return c.json({ error: blocked }, 409);
       // A composer override names an account the user just picked, so a stale id (deleted since
       // the page loaded) is answered honestly instead of quietly running on the default — the
       // opposite of how RESOLUTION treats a dangling reference, and deliberately so: a run
       // replaying a stored id has no better answer than the default, a user does.
-      if (parsed.data.agentProfile !== undefined) {
+      if (routing.mode !== 'auto' && parsed.data.agentProfile !== undefined) {
         const account = await resolveWorkspaceProfile(fallback, parsed.data.agentProfile);
         if ('error' in account) return c.json({ error: account.error }, 400);
       }
@@ -8348,10 +8361,12 @@ export function createApp(deps: ServerDeps) {
   // ---- chained family: the routing simulator (project-scoped) -------------
   // ROUTE-205: "what would routing decide for this task?" — and nothing else. It reuses the
   // health snapshot's probe results (the warm cache the cockpit already pays for), so a
-  // simulation never spawns the agent CLIs a second time, and it starts no run, no agent and
-  // no git operation.
+  // preview calls the configured routing agent, but starts no task or git operation.
   const routingSimulatorRoutes = routingRoutes({
     probes: deps.backendProbes ?? (async () => (await readHealth()).checks),
+    decide: deps.routingDecide,
+    disabledProviders: async () => (await workspaceConfig.load()).disabledProviders,
+    providerRefusal: deps.routingProviderRefusal ?? ((runner, root) => providerActionError([runner], { repoRoot: root })),
   });
 
   // ---- chained family: release dashboard (project-scoped, UX-602) ----------

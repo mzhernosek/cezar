@@ -145,6 +145,20 @@ describe('provider action gating', () => {
     expect(startRun).not.toHaveBeenCalled();
   });
 
+  it('checks the routing agent instead of the composer agent for an Auto task', async () => {
+    const response = await apiRequest(app, '/api/v1/runs', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        task: 'Route this task', runner: 'codex',
+        taskMetadata: { schemaVersion: 1, strategy: 'balanced' },
+        steps: [{ id: 'task', prompt: '{{task}}' }],
+      }),
+    });
+    expect(response.status).toBe(201);
+    expect(startRun).toHaveBeenCalled();
+  });
+
   it('keeps every runner selectable under the explicit model lock despite provider preferences', async () => {
     process.env.CEZ_AGENT_MODELS_LOCKED = '1';
     const response = await apiRequest(app, '/api/v1/runs', {

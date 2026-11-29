@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { RunStore } from '../runs/store.ts';
+import { RunnerModelCatalog } from '../core/runner-model-catalog.ts';
 import type { RunManager } from '../workflows/run.ts';
 import { apiRequest } from './loopback-request.testkit.ts';
 import { createApp } from './server.ts';
@@ -42,6 +43,13 @@ describe('POST /api/v1/routing/simulate', () => {
       store,
       manager,
       version: 'test',
+      routingProviderRefusal: async () => null,
+      modelCatalog: new RunnerModelCatalog({ adapters: { claude: { discover: async () => [{ id: 'claude-model', label: 'Claude model', description: '' }] } } }),
+      routingDecide: async (_runner, input) => {
+        expect(input.task).toBe('write documentation for the new endpoint');
+        expect(input.candidates).toEqual([{ runner: 'claude', models: ['claude-model'], catalogSource: 'live', catalogStale: false }]);
+        return { runner: 'claude', model: 'claude-model', riskClass: 'low', reason: 'Documentation task' };
+      },
       // The availability facts the router filters on — injected, so the test never probes
       // the host's CLIs.
       backendProbes: async () => [
@@ -85,7 +93,7 @@ describe('POST /api/v1/routing/simulate', () => {
       mode: string;
       strategy: string;
       classification: { riskClass: string };
-      decision: { version: number; reasons: string[]; choice: { backend: string } | null } | null;
+      decision: { version: number; reasons: string[]; choice: { backend: string; model?: string } | null } | null;
       candidates: Array<{ backend: string; available: boolean }>;
     };
 
@@ -93,9 +101,10 @@ describe('POST /api/v1/routing/simulate', () => {
     expect(body.mode).toBe('auto');
     expect(body.strategy).toBe('balanced');
     expect(body.classification.riskClass).toBe('low');
-    expect(body.decision?.version).toBe(1);
-    expect(body.decision?.reasons.length ?? 0).toBeGreaterThanOrEqual(3);
+    expect(body.decision?.version).toBe(2);
+    expect(body.decision?.reasons).toEqual(['Documentation task']);
     expect(body.decision?.choice?.backend).toBe('claude');
+    expect(body.decision?.choice?.model).toBe('claude-model');
     // The unavailable backend is reported with the probe's own reason, not dropped.
     expect(body.candidates.find((candidate) => candidate.backend === 'codex')?.available).toBe(false);
 

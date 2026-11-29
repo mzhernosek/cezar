@@ -33,6 +33,12 @@ describe('Settings → Routing', () => {
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input)
         const method = (init?.method ?? 'GET').toUpperCase()
+        if (url.includes('/api/v1/health')) {
+          return new Response(JSON.stringify({ checks: [{ name: 'codex', available: true }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+        }
+        if (url.includes('/routing/models')) {
+          return new Response(JSON.stringify({ runner: 'codex', models: [{ id: 'model-a', label: 'Model A', description: '' }], source: 'live', stale: false }), { status: 200, headers: { 'content-type': 'application/json' } })
+        }
         if (url.includes('/routing/policies') && method === 'GET') {
           return new Response(JSON.stringify(policiesBody()), {
             status: 200,
@@ -121,6 +127,19 @@ describe('Settings → Routing', () => {
     expect(puts[0]?.body).toEqual({ project: { enabled: true } })
     await waitFor(() => expect(document.querySelector('[data-slot="saved-indicator"][data-visible]')).not.toBeNull())
     expect(document.querySelector('[data-slot="toast"]')).toBeNull()
+  })
+
+  it('saves the routing agent and a model discovered for that agent', async () => {
+    renderSection()
+    const agent = await screen.findByLabelText('LLM routing agent', { selector: '#routing-project-router' })
+    await waitFor(() => expect((agent as HTMLSelectElement).disabled).toBe(false))
+    fireEvent.change(agent, { target: { value: 'codex' } })
+    await waitFor(() => expect(puts[0]?.body).toEqual({ project: { router: { runner: 'codex' } } }))
+    const model = await screen.findByLabelText('Routing model', { selector: '#routing-project-router-model' })
+    await waitFor(() => expect(screen.getByRole('option', { name: 'Model A' })).toBeTruthy())
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('/routing/models?runner=codex'))).toBe(true)
+    fireEvent.change(model, { target: { value: 'model-a' } })
+    await waitFor(() => expect(puts[1]?.body).toEqual({ project: { router: { runner: 'codex', model: 'model-a' } } }))
   })
 
   it('shows the error state when policies fail to load', async () => {

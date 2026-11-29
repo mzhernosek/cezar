@@ -31,7 +31,7 @@ export const routingClassificationSignalSchema = z.object({
 export type RoutingClassificationSignal = z.infer<typeof routingClassificationSignalSchema>;
 
 /** How a classification was reached — rules, a classifier answer, or rules after one failed. */
-export const routingClassificationSourceSchema = z.enum(['rules', 'classifier', 'classifier-fallback']);
+export const routingClassificationSourceSchema = z.enum(['rules', 'classifier', 'classifier-fallback', 'llm', 'unclassified']);
 
 /** The classification the router reads the risk class from (ROUTE-202). */
 export const routingClassificationSchema = z.object({
@@ -310,6 +310,8 @@ export type RoutingLearnedRecommender = z.infer<typeof routingLearnedRecommender
  */
 export const routingPolicyConfigSchema = z.object({
   enabled: z.boolean().optional(),
+  /** Agent and model used for the LLM routing decision. */
+  router: z.object({ runner: runnerSchema, model: z.string().trim().min(1).optional() }).optional(),
   strategy: routingStrategySchema.optional(),
   concurrency: routingConcurrencySchema.optional(),
   /** ROUTE-209 — soft/hard spend caps and the paid-overage switch (default off). */

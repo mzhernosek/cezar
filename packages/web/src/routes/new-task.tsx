@@ -19,7 +19,7 @@ import { Link as GlobalLink, useParams, useSearchParams } from 'react-router'
 
 import { Link, useNavigate } from '@/lib/project-router'
 
-import { createRun, getLaunchKey, putConfig, putUiState, simulateRouting } from '@/api/client'
+import { createRun, getLaunchKey, putConfig, putUiState } from '@/api/client'
 import { useProjectScope } from '@/api/project-scope-context'
 import { hasAccountChoice, useAgentAccounts, useSelectedAccountCheck } from '@/api/agent-accounts'
 import {
@@ -119,7 +119,6 @@ import { parseNewTaskParams } from './new-task-params'
 import {
   ROUTING_AUTO_STRATEGIES,
   ROUTING_RISKS,
-  routingSimulateInput,
   type TaskRoutingAutoStrategy,
   type TaskRoutingMode,
 } from './new-task-routing'
@@ -708,7 +707,7 @@ export function NewTaskRoute() {
             : 'Connect an agent provider before starting a task.',
       )
     }
-    if (accountCheck.blocked !== null) {
+    if (routingMode !== 'auto' && accountCheck.blocked !== null) {
       const blocked = await accountCheck.verify()
       if (blocked !== null) throw new Error(blocked)
     }
@@ -717,41 +716,6 @@ export function NewTaskRoute() {
       throw new Error('Still loading workflows and skills — try again in a second.')
     }
     const body = taskBody(text, submitted)
-    // TASK-102: Auto create preflights admission through the published simulator so a blocked
-    // field is visible in the composer before a run is queued to fail.
-    if (routingMode === 'auto' && !startChoice) {
-      let simulation
-      try {
-        simulation = await simulateRouting(
-          routingSimulateInput({
-            task: text.trim(),
-            routingMode,
-            routingStrategy,
-            riskOverride,
-            runner: effectiveRunner,
-            model: modelsLocked ? '' : model,
-          }),
-        )
-      } catch (error) {
-        const detail = error instanceof Error ? error.message : t('routing.admission.blockedFallback')
-        const message = t('routing.admission.blocked', { detail })
-        setAdmissionMessage(message)
-        throw new Error(message)
-      }
-      if (simulation.status === 'blocked') {
-        const detail = simulation.decision?.reasons[0] ?? t('routing.admission.blockedFallback')
-        const message = t('routing.admission.blocked', { detail })
-        setAdmissionMessage(message)
-        throw new Error(message)
-      }
-      if (simulation.mode === 'error') {
-        const detail = simulation.reason ?? t('routing.admission.errorFallback')
-        const message = t('routing.admission.error', { detail })
-        setAdmissionMessage(message)
-        throw new Error(message)
-      }
-      setAdmissionMessage(null)
-    }
     if (startChoice) {
       if (schedulingDisabledReason || !startChoice.preview || Date.parse(startChoice.preview.notBefore) <= Date.now() || startChoice.settingsKey !== previewSettingsKey(body)) throw new Error('Check the start time again after changing the task settings.')
       await sendSchedule({ task: body, start: startChoice.start, previewRevision: startChoice.preview.previewRevision, idempotencyKey: crypto.randomUUID() })
@@ -1255,7 +1219,7 @@ export function NewTaskRoute() {
           </p>
         ) : null}
 
-        {accountCheck.blocked !== null ? (
+        {routingMode !== 'auto' && accountCheck.blocked !== null ? (
           <p
             data-slot="account-signed-out"
             role="alert"

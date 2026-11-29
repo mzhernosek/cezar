@@ -43,7 +43,7 @@ export const ru: MessageCatalog = {
   'routing.preview.title': 'Предпросмотр маршрутизации',
   'routing.preview.ariaLabel': 'Предпросмотр маршрутизации',
   'routing.preview.hint':
-    'Холостой прогон — ничего не запускает: ни задачу, ни агента, ни git-операцию.',
+    'Предпросмотр вызывает агента-маршрутизатора и расходует токены модели; сама задача не запускается.',
   'routing.preview.simulate': 'Симулировать',
   'routing.preview.simulating': 'Симуляция…',
   'routing.preview.strategy': 'Стратегия',
@@ -75,6 +75,12 @@ export const ru: MessageCatalog = {
   'routing.settings.global.enabledHint':
     'Переключатель на всю рабочую область. Явный off здесь отключает маршрутизацию для всех проектов и нельзя ослабить ниже.',
   'routing.settings.enabled': 'Включить маршрутизацию',
+  'routing.settings.router': 'Агент для LLM-маршрутизации',
+  'routing.settings.routerHint': 'Агент для выбора исполнителя Auto-задач должен поддерживать режим только для чтения. Каждое решение расходует вызов модели.',
+  'routing.settings.routerDefault': 'Наследовать или агент по умолчанию',
+  'routing.settings.routerModel': 'Модель маршрутизатора',
+  'routing.settings.routerModelHint': 'Выберите модель из обнаруженных у этого агента.',
+  'routing.settings.routerModelDefault': 'Модель агента по умолчанию',
   'routing.settings.strategy': 'Стратегия по умолчанию',
   'routing.settings.strategyHint': 'Используется, если задача не выбрала свою Auto-стратегию.',
   'routing.settings.concurrency': 'Лимиты параллельности',

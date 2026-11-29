@@ -3,7 +3,7 @@ import { RouteIcon } from 'lucide-react'
 import * as React from 'react'
 
 import { putRoutingPolicies } from '@/api/client'
-import { queryKeys, useRoutingPolicies } from '@/api/queries'
+import { queryKeys, useHealth, useProviderStatus, useRoutingModels, useRoutingPolicies } from '@/api/queries'
 import { useT } from '@/components/locale-provider'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
@@ -13,14 +13,15 @@ import type {
   RoutingBudgets,
   RoutingPoliciesResponse,
   RoutingPolicyConfig,
+  Runner,
 } from '@open-mercato/cezar-api-client'
 import { RoutingSimulator } from '../routing-simulator'
+import { AGENT_DESCRIPTORS } from './agent-descriptors'
 import { CardNote, FormRow, isCommitKey, SettingsCard, useSavedFlash } from './form-row'
 
 /**
- * Settings → Routing (UX-601 / ROUTE-209 / ROUTE-211): enable, default strategy,
- * concurrency caps, soft/hard spend ceilings, paid-overage switch (default off),
- * optional learned recommender (default off), embedded simulator.
+ * Settings → Routing: choose the routing agent and model, strategy, concurrency
+ * caps and spend ceilings. The preview calls the routing model on demand.
  *
  * Project-scoped: the page edits the project's `routing` layer and can also set the global
  * defaults that projects inherit. Env (`CEZ_ROUTING`, `CEZ_ROUTING_LEARNED`) is read-only —
@@ -257,6 +258,8 @@ export function RoutingSection() {
         ) : null}
         {envOn ? <CardNote slot="routing-env-on">{t('routing.settings.env.on')}</CardNote> : null}
 
+        <RouterAgentFields scope="project" config={data.project} save={saveProject} disabled={envOff} />
+
         <FormRow
           htmlFor="routing-project-enabled"
           saved={projectSaved}
@@ -342,34 +345,6 @@ export function RoutingSection() {
         />
 
         <FormRow
-          htmlFor="routing-project-recommender"
-          saved={projectSaved}
-          label={t('routing.settings.recommender')}
-          description={t('routing.settings.recommenderHint')}
-        >
-          <Switch
-            id="routing-project-recommender"
-            data-slot="routing-project-recommender"
-            checked={data.project?.recommender?.enabled === true}
-            disabled={envOff || data.env.CEZ_ROUTING_LEARNED === '0'}
-            onCheckedChange={(next) => {
-              const recommender = next
-                ? { ...(data.project?.recommender ?? {}), enabled: true }
-                : { ...(data.project?.recommender ?? {}), enabled: false }
-              saveProject(layerPatch(data.project, { recommender }))
-            }}
-          />
-        </FormRow>
-        {data.env.CEZ_ROUTING_LEARNED === '0' ? (
-          <CardNote slot="routing-learned-env-off" tone="danger">
-            {t('routing.settings.env.learnedOff')}
-          </CardNote>
-        ) : null}
-        {data.env.CEZ_ROUTING_LEARNED === '1' ? (
-          <CardNote slot="routing-learned-env-on">{t('routing.settings.env.learnedOn')}</CardNote>
-        ) : null}
-
-        <FormRow
           label={t('routing.settings.effective')}
           description={
             data.effective.mode === 'auto'
@@ -391,6 +366,7 @@ export function RoutingSection() {
         description={t('routing.settings.global.description')}
         slot="routing-global-card"
       >
+        <RouterAgentFields scope="global" config={data.global} save={saveGlobal} disabled={envOff} />
         <FormRow
           htmlFor="routing-global-enabled"
           saved={globalSaved}
@@ -475,27 +451,6 @@ export function RoutingSection() {
           t={t}
         />
 
-        <FormRow
-          htmlFor="routing-global-recommender"
-          saved={globalSaved}
-          label={t('routing.settings.recommender')}
-          description={t('routing.settings.recommenderHint')}
-        >
-          <Switch
-            id="routing-global-recommender"
-            data-slot="routing-global-recommender"
-            checked={data.global?.recommender?.enabled === true}
-            disabled={envOff || data.env.CEZ_ROUTING_LEARNED === '0'}
-            onCheckedChange={(next) => {
-              const recommender = next
-                ? { ...(data.global?.recommender ?? {}), enabled: true }
-                : data.global?.recommender
-                  ? { ...data.global.recommender, enabled: false }
-                  : { enabled: false }
-              saveGlobal(layerPatch(data.global, { recommender }))
-            }}
-          />
-        </FormRow>
       </SettingsCard>
 
       <div data-slot="routing-settings-simulator">
@@ -510,6 +465,65 @@ export function RoutingSection() {
         {t('routing.settings.notificationsHint')}
       </p>
     </div>
+  )
+}
+
+function RouterAgentFields({ scope, config, save, disabled }: {
+  scope: 'project' | 'global'
+  config: RoutingPolicyConfig | undefined
+  save: (next: RoutingPolicyConfig | null) => void
+  disabled: boolean
+}) {
+  const t = useT()
+  const health = useHealth()
+  const providers = useProviderStatus()
+  const runner = config?.router?.runner
+  const models = useRoutingModels(runner ?? 'claude', runner !== undefined)
+  const available = health.data
+    ? AGENT_DESCRIPTORS.filter((agent) => health.data.checks.some((check) => check.name === agent.id && check.available) && providers.data?.providers.find((provider) => provider.provider === agent.id)?.enabled !== false).map((agent) => agent.id)
+    : []
+  // Keep a saved selection visible if its CLI disappears after it was configured.
+  const runners = runner && !available.includes(runner) ? [...available, runner] : available
+  const options = models.data?.models ?? []
+  const model = config?.router?.model
+  return (
+    <>
+      <FormRow htmlFor={`routing-${scope}-router`} label={t('routing.settings.router')} description={t('routing.settings.routerHint')}>
+        <select
+          id={`routing-${scope}-router`}
+          data-slot={`routing-${scope}-router`}
+          className="rounded-md border border-border bg-background px-2 py-1.5 text-label"
+          value={runner ?? ''}
+          disabled={disabled || health.isLoading}
+          onChange={(event) => {
+            const value = event.target.value as Runner | ''
+            const next = { ...(config ?? {}) }
+            if (value) next.router = { runner: value }
+            else delete next.router
+            save(next)
+          }}
+        >
+          <option value="">{t('routing.settings.routerDefault')}</option>
+          {runners.map((id) => <option key={id} value={id}>{AGENT_DESCRIPTORS.find((agent) => agent.id === id)?.label ?? id}</option>)}
+        </select>
+      </FormRow>
+      {runner ? (
+        <FormRow htmlFor={`routing-${scope}-router-model`} label={t('routing.settings.routerModel')} description={t('routing.settings.routerModelHint')}>
+          <select
+            id={`routing-${scope}-router-model`}
+            data-slot={`routing-${scope}-router-model`}
+            className="max-w-72 rounded-md border border-border bg-background px-2 py-1.5 text-label"
+            value={model ?? ''}
+            disabled={disabled || models.isFetching}
+            onChange={(event) => save(layerPatch(config, { router: { runner, ...(event.target.value ? { model: event.target.value } : {}) } }))}
+          >
+            <option value="">{t('routing.settings.routerModelDefault')}</option>
+            {model && !options.some((option) => option.id === model) ? <option value={model}>{model}</option> : null}
+            {options.map((option) => <option key={option.id} value={option.id}>{option.label || option.id}</option>)}
+          </select>
+        </FormRow>
+      ) : null}
+    </>
   )
 }
 

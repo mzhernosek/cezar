@@ -35,7 +35,7 @@ import { isUsageExhaustion, parseUsageLimit } from '../core/usage-limit.ts';
 import { diskFullAgentErrorText } from '../disk-space.ts';
 import { accountStateHint, classifyAgentFailure, isOauthRefreshRace, transientRetryCap, transientRetryDelayMs } from '../core/agent-failure-class.ts';
 import { reportAgentError } from '../runs/agent-error-telemetry.ts';
-import { createRunner } from '../core/runner-factory.ts';
+import { canEnforceReadOnly, createRunner } from '../core/runner-factory.ts';
 import { REASONING_EFFORT_UNSUPPORTED_ERROR, runnerSupportsReasoningEffort, type RunnerId } from '../core/agent-runner.ts';
 import { modelConflictsWithRunner, pinSurvivesRunnerSwitch } from '../core/model-presets.ts';
 import { AGENT_MODELS_LOCKED_ERROR, agentModelsLocked } from '../core/agent-model-policy.ts';
@@ -66,7 +66,7 @@ import {
   sanitizeAttachmentName,
   storedAttachmentExtension,
 } from '@open-mercato/cezar-contract';
-import type { AgentEvent, AgentRunResult, ContentBlock } from '../core/agent-runner.ts';
+import type { AgentEvent, AgentRunner, AgentRunResult, ContentBlock } from '../core/agent-runner.ts';
 import { discoverSkills, parseFrontmatter, type Skill } from '../skills.ts';
 import { automationsReachable } from '../automations/builtin-skill.ts';
 import { AUTOMATIONS_PROMPT } from '../automations/prompts.ts';
@@ -191,27 +191,21 @@ import {
   sumCommittedSpendUsd,
 } from '../routing/budget-policy.ts';
 import { appendRoutingDecision } from '../routing/decision-journal.ts';
-import { projectLearnedOutcomeRow } from '../routing/learned-recommender.ts';
+import { LLM_ROUTING_VERSION, routeWithLlm, routingAvailableChecks, routingModels } from '../routing/llm-router.ts';
 import {
-  mergeCandidateObservations,
-  readLearnedPreferences,
-  readOutcomeObservations,
   readStoredQuotaObservations,
 } from '../routing/live-facts.ts';
 import {
-  isLearnedRecommenderEnabled,
   loadRoutingBudgets,
   loadRoutingConcurrency,
-  loadRoutingRecommender,
+  loadRoutingPolicyInput,
   resolveRoutingPolicyFor,
   type RoutingResolution,
 } from '../routing/policy.ts';
 import { routeTask, type RouterCandidate } from '../routing/router.ts';
-import { classifyTaskByRules } from '../routing/task-classifier.ts';
-import { projectAnalyticsTaskRow } from '../ops/analytics.ts';
 import { SecretStore } from '../workspace/secrets.ts';
 import { loadWorkspaceConfig, PROJECT_ID_RE } from '../workspace/config.ts';
-import type { ProviderId } from '../core/provider-auth.ts';
+import { providerAuthChecksDisabled, type ProviderId } from '../core/provider-auth.ts';
 import { prunePrHeadRefs } from '../automations/pr-head.ts';
 import { MIN_SECRET_LEN } from '../core/secret-redaction.ts';
 import { track } from '../telemetry.ts';
@@ -1651,6 +1645,8 @@ export class RunManager {
 
   /** See the constructor option of the same name. */
   private readonly routingProbes: () => Promise<readonly BackendCheck[]>;
+  private readonly routingDecide: typeof routeWithLlm;
+  private readonly routingAgents = new Map<string, AgentRunner>();
 
   /** Per-execution grants retained while a live session waits for follow-up. */
   private readonly trackerCapabilities = new Map<string, { epoch: unknown; tokens: Set<string> }>();
@@ -1685,12 +1681,14 @@ export class RunManager {
        *  registry from. Production wires the server's health-cache snapshot; the default
        *  probes the host directly (once per newly queued Auto task, never per sweep). */
       routingProbes?: () => Promise<readonly BackendCheck[]>;
+      routingDecide?: typeof routeWithLlm;
     } = {},
   ) {
     this.dataDir = join(repoRoot, '.ai/cezar');
     this.branchNameWaitMs = options.branchNameWaitMs ?? BRANCH_NAME_WAIT_MS;
     this.prWatchProbe = options.prWatchProbe ?? fetchPrWatchFingerprint;
     this.routingProbes = options.routingProbes ?? detectEnvironment;
+    this.routingDecide = options.routingDecide ?? routeWithLlm;
     this.projectId = options.projectId;
     this.secrets = options.secrets ?? new SecretStore();
     this.semaphore = options.semaphore ?? new WorkspaceSemaphore();
@@ -1776,6 +1774,8 @@ export class RunManager {
    */
   dispose(): void {
     this.disposed = true;
+    for (const agent of this.routingAgents.values()) void agent.interrupt().catch(() => undefined);
+    this.routingAgents.clear();
     this.pumpAgain = false;
     ++this.queueReasonRevision;
     this.store.off('run', this.onRunHoldInputs);
@@ -2544,7 +2544,12 @@ export class RunManager {
           // ROUTE-206: a routing cooldown deferral waits its reset out (the expiry timer
           // armed by the routing pass is the wake that re-routes it).
           const blockedUntil = queued?.routingDecision?.blockedUntil;
-          if (blockedUntil && Date.parse(blockedUntil) > Date.now()) return false;
+          if (blockedUntil) {
+            // The deadline can pass while this sweep waits for another LLM call. Never
+            // admit the deferred task until the next routing pass replaces the deferral.
+            if (Date.parse(blockedUntil) <= Date.now()) this.pumpAgain = true;
+            return false;
+          }
           if (queued && anyHold && accountHeldFor(queued, holds, defaultRunner ?? 'claude', this.askingAccounts(), this.pendingJobs.get(id)?.workflow)) return false;
           // ROUTE-206: the account's concurrency cap, counted across the whole workspace —
           // a routed run's persisted `runner`/`agentProfile` is what makes this key exact.
@@ -2709,58 +2714,89 @@ export class RunManager {
     }
     if (auto.length === 0) return;
 
-    // The live facts, once per sweep: the CLI probe (the server's warm health cache in
-    // production), the registry built from it, the quota readings already stored here,
-    // and ROUTE-210 outcome metrics from this project's accepted/failed runs.
+    // Reuse the host probe and stored quota observations for this queue sweep.
     const now = Date.now();
     const checks = await this.routingProbes().catch(() => [] as readonly BackendCheck[]);
-    const registry = buildCapabilityRegistry(checks);
+    const disabled = providerAuthChecksDisabled() ? [] : (await loadWorkspaceConfig().catch(() => undefined))?.disabledProviders ?? [];
+    const registry = buildCapabilityRegistry(await routingAvailableChecks(checks, disabled, fallbackProviderCheck
+      ? async (runner) => {
+          const { profile } = await resolveProfileEnvForRoot(this.repoRoot, runner);
+          return fallbackProviderCheck!(runner, profile.id, this.repoRoot);
+        }
+      : undefined));
     const quota = await readStoredQuotaObservations(this.repoRoot, now);
-    const projectId = this.projectId ?? 'default';
-    const settledRuns = this.store.listRuns();
-    const { byBackend: outcomes } = readOutcomeObservations(
-      settledRuns.map((r) => projectAnalyticsTaskRow(projectId, r)),
-    );
-    // ROUTE-211 — opt-in; when off, learned stays unset and rankings match ROUTE-210.
-    const recommender = loadRoutingRecommender({ repoRoot: this.repoRoot });
-    const learnedOn = isLearnedRecommenderEnabled({ recommender });
-    const learnedRows = learnedOn
-      ? settledRuns.map((r) => projectLearnedOutcomeRow(projectId, r))
-      : [];
+    const policy = loadRoutingPolicyInput({ repoRoot: this.repoRoot });
+    const routerConfig = policy.project?.router ?? policy.global?.router;
+    const defaultRunner = (await loadConfig(this.repoRoot)).defaultRunner;
 
     for (const { id, task, metadata, resolution } of auto) {
       // Re-read both: the run may have left the queue while the probe was in flight.
       const run = this.store.getRun(id);
       const job = this.pendingJobs.get(id);
       if (!run || !job || run.status !== 'queued') continue;
-      const classification = classifyTaskByRules({
-        task,
-        metadata: {
-          ...(metadata?.riskOverride ? { riskOverride: metadata.riskOverride } : {}),
-          ...(metadata?.labels ? { labels: metadata.labels } : {}),
-        },
+      // Reuse the existing quota/availability gate only; its ranking never selects the executor.
+      const candidates: RouterCandidate[] = registry.map((entry) => ({
+        backend: entry.backend,
+        capabilities: entry,
+        ...(quota[entry.backend] ? { quota: quota[entry.backend] } : {}),
+      }));
+      const outcome = routeTask({
+        taskId: id, resolution, candidates, now,
+        classification: { riskClass: metadata?.riskOverride ?? 'medium', source: 'unclassified', signals: [] },
       });
-      const learned = learnedOn
-        ? readLearnedPreferences(learnedRows, {
-            riskClass: classification.riskClass,
-            ...(recommender?.minSamples !== undefined
-              ? { minSamples: recommender.minSamples }
-              : {}),
-          }).byBackend
-        : {};
-      const candidates: RouterCandidate[] = registry.map((entry) => {
-        const observations = mergeCandidateObservations(
-          outcomes[entry.backend],
-          learned[entry.backend],
-        );
-        return {
-          backend: entry.backend,
-          capabilities: entry,
-          ...(quota[entry.backend] ? { quota: quota[entry.backend] } : {}),
-          ...(observations ? { observations } : {}),
-        };
-      });
-      const outcome = routeTask({ taskId: id, resolution, classification, candidates, now });
+      if (outcome.status !== 'passthrough') outcome.decision.version = LLM_ROUTING_VERSION;
+      if (outcome.status === 'selected') {
+        try {
+          const available = await Promise.all(outcome.decision.eligible.map(async (candidate) => {
+            const catalog = process.env.CEZ_DRY_RUN === '1' && this.routingDecide === routeWithLlm
+              ? { models: [], source: 'unavailable' as const, stale: false }
+              : await routingModels(candidate.backend, 5_000, this.repoRoot);
+            return { runner: candidate.backend, models: catalog.models.map((model) => model.id), catalogSource: catalog.source, catalogStale: catalog.stale };
+          }));
+          if (this.disposed || this.store.getRun(id)?.status !== 'queued' || !this.pendingJobs.has(id)) continue;
+          const router = routerConfig?.runner ?? (
+            registry.find((entry) => entry.backend === defaultRunner && entry.available && canEnforceReadOnly(entry.backend))
+            ?? registry.find((entry) => entry.available && canEnforceReadOnly(entry.backend))
+          )?.backend;
+          if (!router) throw new Error('No available routing agent supports read-only mode');
+          if (disabled.includes(router as ProviderId)) throw new Error(`Routing agent ${router} is disabled in Settings`);
+          if (!registry.find((entry) => entry.backend === router)?.available) throw new Error(`Routing agent ${router} is unavailable`);
+          const { env } = await resolveProfileEnvForRoot(this.repoRoot, router);
+          if (this.disposed || this.store.getRun(id)?.status !== 'queued' || !this.pendingJobs.has(id)) continue;
+          const agent = createRunner(router);
+          this.routingAgents.set(id, agent);
+          const choice = await this.routingDecide(agent, {
+            task: this.store.redactRunText(id, task),
+            strategy: resolution.strategy,
+            candidates: available,
+            cwd: this.repoRoot,
+            ...(routerConfig?.model && !resolution.modelLocked ? { routerModel: routerConfig.model } : {}),
+            env,
+            modelLocked: resolution.modelLocked || Boolean(resolution.workflowOverride?.model),
+          }).finally(() => { if (this.routingAgents.get(id) === agent) this.routingAgents.delete(id); });
+          // A run may be cancelled, or its manager disposed, while discovery or the model runs.
+          if (this.disposed || this.store.getRun(id)?.status !== 'queued' || !this.pendingJobs.has(id)) continue;
+          const selected = outcome.decision.eligible.find((candidate) => candidate.backend === choice.runner);
+          const offered = available.find((candidate) => candidate.runner === choice.runner);
+          if (!selected || !offered || (choice.model && !offered.models.includes(choice.model))) {
+            throw new Error('Routing agent selected an unavailable agent or model');
+          }
+          outcome.decision.choice = { ...selected, ...(choice.model ? { model: choice.model } : {}) };
+          outcome.decision.riskClass = metadata?.riskOverride ?? choice.riskClass;
+          outcome.decision.classificationSource = 'llm';
+          outcome.decision.reasons = [this.store.redactRunText(id, choice.reason)];
+        } catch (error) {
+          if (this.disposed || this.store.getRun(id)?.status !== 'queued' || !this.pendingJobs.has(id)) continue;
+          const at = this.queue.indexOf(id);
+          if (at >= 0) this.queue.splice(at, 1);
+          this.pendingJobs.delete(id);
+          const message = error instanceof Error ? error.message : String(error);
+          this.store.updateRun(id, { status: 'failed', error: `LLM routing failed: ${this.store.redactRunText(id, message)}`, finishedAt: new Date().toISOString() });
+          this.store.appendEvent(id, { type: 'lifecycle', message: 'run failed — LLM routing could not select an agent' });
+          this.reportSettledChildToParent(id);
+          continue;
+        }
+      }
       if (outcome.status === 'passthrough') continue;
       appendRoutingDecision(this.dataDir, outcome.decision);
       const decidedAt = new Date(outcome.decision.decidedAt).toISOString();
@@ -2768,7 +2804,9 @@ export class RunManager {
         const choice = outcome.decision.choice;
         this.store.updateRun(id, {
           runner: choice.backend,
-          ...(choice.accountId ? { agentProfile: choice.accountId } : {}),
+          model: choice.model,
+          reasoningEffort: undefined,
+          agentProfile: choice.accountId,
           routingDecision: {
             version: outcome.decision.version,
             decidedAt,
@@ -2777,7 +2815,7 @@ export class RunManager {
             ...(choice.model ? { model: choice.model } : {}),
           },
         });
-        this.pendingJobs.set(id, { ...job, input: { ...job.input, runner: choice.backend } });
+        this.pendingJobs.set(id, { ...job, input: { ...job.input, runner: choice.backend, model: choice.model, reasoningEffort: undefined, agentProfile: choice.accountId } });
         this.store.appendEvent(id, {
           type: 'lifecycle',
           message: `routing chose ${choice.backend} (strategy ${outcome.decision.strategy}, router policy v${outcome.decision.version})`,
@@ -5328,6 +5366,8 @@ export class RunManager {
     // Still waiting in the queue: just drop it there.
     const queuedAt = this.queue.indexOf(runId);
     if (queuedAt >= 0) {
+      const router = this.routingAgents.get(runId);
+      if (router) void router.interrupt().catch(() => undefined);
       this.queue.splice(queuedAt, 1);
       this.pendingJobs.delete(runId);
       this.pendingBranchNames.delete(runId);

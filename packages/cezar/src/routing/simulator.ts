@@ -32,6 +32,8 @@ import { classifyTaskByRules, type TaskClassification } from './task-classifier.
 import type { QuotaObservation } from './quota-observations.ts';
 
 export interface RoutingSimulationInput {
+  /** Precomputed classification for LLM routing; legacy callers may omit it. */
+  classification?: TaskClassification;
   /** The id the decision record carries. A simulation is not a run, so it is not a run id. */
   taskId: string;
   /** The task text — the only thing the simulator reads out of the request. */
@@ -109,7 +111,7 @@ export function simulateRouting(input: RoutingSimulationInput): RoutingSimulatio
     },
     ...(input.workflow ? { workflow: input.workflow } : {}),
   });
-  const classification = classifyTaskByRules({
+  const classification = input.classification ?? classifyTaskByRules({
     task: input.task,
     metadata: {
       ...(input.metadata?.riskOverride ? { riskOverride: input.metadata.riskOverride } : {}),

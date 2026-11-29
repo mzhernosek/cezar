@@ -586,6 +586,11 @@ export async function getRunnerModels(
   return unwrap(await cez.api.v1.models.$get({ query: { runner } }, init(opts)), '/models')
 }
 
+/** Models for the project-selected agent account used by the routing model. */
+export async function getRoutingModels(runner: ModelDiscoveryRunner, opts?: ReadOptions): Promise<RunnerModelCatalogResponse> {
+  return unwrap(await cez.api.v1.p[':projectId'].routing.models.$get({ param: { projectId: queryScope() }, query: { runner } }, init(opts)), '/routing/models')
+}
+
 /** Host-local authentication state shared by every project. */
 export async function getProviderStatus(
   refresh = false,

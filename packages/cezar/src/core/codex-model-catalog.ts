@@ -14,7 +14,8 @@ export interface CodexModelDiscoveryOptions {
   cwd: string;
   bin?: string;
   timeoutMs?: number;
-  spawn?: (bin: string, cwd: string) => ChildProcessWithoutNullStreams;
+  env?: Record<string, string>;
+  spawn?: (bin: string, cwd: string, env?: Record<string, string>) => ChildProcessWithoutNullStreams;
 }
 
 const modelSchema = z.object({
@@ -39,10 +40,8 @@ const MAX_MODELS = 500;
 
 /** Discover the visible catalog exposed by the authenticated host Codex CLI. */
 export async function discoverCodexModels(options: CodexModelDiscoveryOptions): Promise<ModelOption[]> {
-  const child = (options.spawn ?? spawnCodexAppServer)(
-    resolveCodexExecutable(options.bin),
-    options.cwd,
-  );
+  const bin = resolveCodexExecutable(options.bin);
+  const child = (options.spawn ?? spawnCodexAppServer)(bin, options.cwd, options.env);
   const rpc = new CodexAppServerRpc(child);
   let readerError: Error | undefined;
   const reader = (async () => {

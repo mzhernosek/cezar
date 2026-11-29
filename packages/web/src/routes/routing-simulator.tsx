@@ -18,10 +18,10 @@ import { ROUTING_AUTO_STRATEGIES, type TaskRoutingMode } from './new-task-routin
 
 /**
  * The routing simulator (ROUTE-205): "what would routing do with this task?" — asked before
- * the task runs, and answered without anything running.
+ * the task runs, using a bounded routing-agent call.
  *
- * It is a PREVIEW, so it says so: the server starts no run, no agent and no git operation, and
- * the answer carries the router's own reasons (the same ones the decision journal keeps). A
+ * It is a PREVIEW: the server calls the router but starts no task or git operation, and
+ * the answer carries the router's reasons. A
  * disabled routing policy is not an error — it is the honest answer "today's backend choice
  * stands", and it is shown as such.
  *

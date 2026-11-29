@@ -95,6 +95,14 @@ function run(script: (fake: ReturnType<typeof fakeChild>) => void, timeoutMs = 1
 }
 
 describe('discoverClaudeModels', () => {
+  it('passes the chosen account environment to its CLI process', async () => {
+    const fake = fakeChild();
+    const spawn = vi.fn(() => fake.child);
+    const result = discoverClaudeModels({ cwd: '/repo', bin: 'claude', env: { CLAUDE_CONFIG_DIR: '/work' }, spawn });
+    queueMicrotask(() => fake.write(answer([{ value: 'sonnet' }])));
+    await result;
+    expect(spawn).toHaveBeenCalledWith(expect.any(String), '/repo', { CLAUDE_CONFIG_DIR: '/work' });
+  });
   it('asks the CLI for its catalog and preserves the answer order', async () => {
     const { fake, promise } = run((f) =>
       f.write(...CHATTER, answer([

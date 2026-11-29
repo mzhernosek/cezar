@@ -632,6 +632,7 @@ export type ReasoningEffortOption = z.infer<typeof reasoningEffortOptionSchema>;
  * the route's query validator and by the cockpit's picker.
  */
 export const modelDiscoveryRunnerSchema = z.enum(['claude', 'codex', 'opencode', 'cursor', 'junie', 'antigravity', 'kimi']);
+export const routingModelsQuerySchema = z.object({ runner: modelDiscoveryRunnerSchema });
 export type ModelDiscoveryRunner = z.infer<typeof modelDiscoveryRunnerSchema>;
 export const MODEL_DISCOVERY_RUNNERS: readonly ModelDiscoveryRunner[] =
   modelDiscoveryRunnerSchema.options;

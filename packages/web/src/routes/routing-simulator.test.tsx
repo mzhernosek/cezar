@@ -102,9 +102,9 @@ describe('the routing preview (ROUTE-205)', () => {
     simulateRouting.mockReset()
   })
 
-  it('says up front that it starts nothing', () => {
+  it('explains that the preview uses model tokens without starting the task', () => {
     renderSimulator('write documentation for the endpoint')
-    expect(screen.getByText(/starts nothing/i)).toBeTruthy()
+    expect(screen.getByText(/uses model tokens/i)).toBeTruthy()
   })
 
   it('sends the composed text and shows the router\'s answer and reasons', async () => {
