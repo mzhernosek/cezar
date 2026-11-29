@@ -1,6 +1,23 @@
 # Fork changelog
 
-## Unreleased
+## 0.20.0-fork.1 — 2026-11-29
+
+First versioned baseline of the independent fork, based on upstream commit
+`05adf75ac9400ce7a3a032217f1aadb030c8eb4f`. The fork is maintained at
+[mzhernosek/cezar](https://github.com/mzhernosek/cezar).
+
+### AI routing
+
+- Added LLM-based task routing and a routing preview, with selectable routing agent and model.
+- Discover eligible agents and models, including models for the selected Claude, Codex and Kimi accounts. Validate choices, quota state and workflow overrides before admission.
+- Preserve the selected model across queue recovery, explain decisions, and fail explicitly when routing cannot produce a valid choice. Auto routing is opt-in; each decision and preview can consume model tokens.
+- Kept dry-run routing on a mock path and retained manual routing.
+
+### Documentation
+
+- Updated the English, Russian and Chinese READMEs with fork installation and AI routing; refreshed the Russian translation.
+- Pointed fork contribution, documentation-site and installation links to `mzhernosek/cezar`, retaining upstream attribution and historical references.
+- Corrected the routing settings copy to reflect that Auto is not enabled by default.
 
 ### Docs and baseline
 
@@ -24,9 +41,9 @@
 
 ### Product scope (this fork)
 
-Extends upstream Cezar toward managed autonomous development. New capabilities stay **opt-in**; with them off, upstream behavior is unchanged. Rollout is tracked in [tasks/README.md](tasks/README.md).
+Extends upstream Cezar toward managed autonomous development. Rollout is tracked in [tasks/README.md](tasks/README.md).
 
-- **Intelligent routing** — strategies `Auto` / `Economy` / `Balanced` / `Quality` / `Manual` classify the task and pick an eligible runner and model from what is actually installed, with a saved explanation of why.
+- **AI routing** — an LLM chooses an eligible agent and discovered model for Auto tasks; strategy and Manual selection are available, and the decision is recorded.
 - **Richer task intake** — priority, risk, acceptance criteria, dependencies and a configurable integration branch (`dev` / `develop` or project override) before the run starts.
 - **PR pipeline** — feature branch → draft PR against the integration branch → CI checks + independent AI review → bounded auto-fix loop on the same branch.
 - **Opt-in auto-merge to `dev`** — fail-closed gates on exact head SHA, required checks and review; never merges to production by default and never bypasses branch protection.

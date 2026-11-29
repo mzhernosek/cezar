@@ -61,10 +61,10 @@ Cezar listens on 127.0.0.1 by default. Remote access needs a front end with TLS 
 
 The installer supports ubuntu-vps and macosx-ngrok. A standard Ubuntu installation sets up nginx, HTTPS through Let's Encrypt, htpasswd sign-in, and a systemd service. The macOS variant uses ngrok and launchd. Supported clean-test Ubuntu LTS releases are 22.04 and 24.04.
 
-Run the following command on the target server. It starts the wizard and changes that machine's configuration. The --domain parameter creates a separate instance with its own port and service; it does not configure a local documentation session.
+Install the fork from a checkout with `npm run install-as-command`, then run the following command on the target server. It starts the wizard and changes that machine's configuration. The --domain parameter creates a separate instance with its own port and service; it does not configure a local documentation session.
 
 ```bash
-npx cezar-run server-install \
+cezar server-install \
   --platform ubuntu-vps \
   --domain cezar.example.com
 ```
@@ -73,7 +73,7 @@ npx cezar-run server-install \
 
 ## Hardening a VPS
 
-After install, keep Cezar on loopback, leave TLS and login on the proxy, open only SSH and 80/443 on the host firewall, prefer SSH keys, enable unattended security updates, and keep `CEZ_HOME` / secrets owner-only. Agents must not receive production deploy credentials. The full checklist lives in the [VPS hardening guide](https://github.com/open-mercato/cezar/blob/main/docs/server-install/vps-hardening.md).
+After install, keep Cezar on loopback, leave TLS and login on the proxy, open only SSH and 80/443 on the host firewall, prefer SSH keys, enable unattended security updates, and keep `CEZ_HOME` / secrets owner-only. Agents must not receive production deploy credentials. The full checklist lives in the [VPS hardening guide](https://github.com/mzhernosek/cezar/blob/develop/docs/server-install/vps-hardening.md).
 
 ## Agent environment and secrets
 
@@ -100,14 +100,14 @@ The procedure below follows Cezar's file layout. It is an operational recommenda
 Take a backup, fetch the new build, then reload with the same platform strategy:
 
 ```bash
-npx cezar-run server-deploy --platform ubuntu-vps
+cezar server-deploy --platform ubuntu-vps
 ```
 
 The command restarts the service and re-checks authenticated access. When only the unit file changed, use `server-install --reconfigure autostart` instead of deploy alone.
 
 ## Vulnerability response
 
-Triage the advisory, contain the public surface if needed, run `npm audit --audit-level=high`, upgrade the host with `server-deploy`, verify health and login, then report novel issues through [SECURITY.md](https://github.com/open-mercato/cezar/blob/main/SECURITY.md). Do not open a public issue with a working exploit.
+Triage the advisory, contain the public surface if needed, run `npm audit --audit-level=high`, upgrade the host with `server-deploy`, verify health and login, then report novel issues through [SECURITY.md](https://github.com/mzhernosek/cezar/blob/develop/SECURITY.md). Do not open a public issue with a working exploit.
 
 ## Where to start troubleshooting
 

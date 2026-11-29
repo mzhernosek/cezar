@@ -8,29 +8,32 @@ related:
 sources:
   - label: Quick start
     path: README.md
-    line: 123
+    line: 130
 ---
 
-Cezar runs from `npx`, so there is nothing to install globally. It starts a local server and opens the cockpit in your browser.
+This fork runs from a local checkout. Build it once, then start the local server and open the cockpit in your browser. The upstream `npx cezar-run` package does not contain this fork's changes.
 
 ## Requirements
 
-- Node.js 20 or later.
+- Node.js 20 or later and Git.
 - An agent CLI you have signed in to: [Claude Code](https://github.com/anthropics/claude-code), [Codex](https://github.com/openai/codex), [GitHub Copilot CLI](https://github.com/github/copilot-cli), [OpenCode](https://opencode.ai), [Cursor Agent](https://cursor.com/docs/cli/overview), [Junie](https://junie.jetbrains.com/cli), or [pi](https://github.com/badlogic/pi-mono). If you have none, Cezar can set one up when it opens.
-- Optional: `git`, so each task can work in its own worktree, and `gh`, for GitHub issues and pull requests.
+- Optional: `gh`, for GitHub issues and pull requests.
 
 ## Open the cockpit
 
-Run Cezar from the folder of the project you want to change:
+Clone, build and start the fork:
 
 ```bash title="Terminal"
-cd your-repo
-npx cezar-run
+git clone --branch develop https://github.com/mzhernosek/cezar.git
+cd cezar
+npm ci
+npm run build
+node packages/cezar/dist/index.js
 ```
 
-The cockpit opens at `http://localhost:4321`. If that port is busy, Cezar uses the next free one.
+The cockpit opens at `http://localhost:4321`. Add the project you want to work on, or append `serve --repo /path/to/project` to the command. If the port is busy, Cezar uses the next free one.
 
-> **Good to know**: `npx cezar-cli` starts the same package under its older name.
+> For a mock preview without signing in, run `CEZ_DRY_RUN=1 node packages/cezar/dist/index.js` from the checkout.
 
 ## Set up an agent
 
@@ -53,15 +56,14 @@ On a cockpit hosted on another machine, or with the terminal turned off (`CEZ_TE
 Set `CEZ_DRY_RUN=1` to use a built-in mock agent. Every screen works, and no agent CLI or login is needed:
 
 ```bash title="Terminal"
-CEZ_DRY_RUN=1 npx cezar-run
+CEZ_DRY_RUN=1 node packages/cezar/dist/index.js
 ```
 
 ## Other commands
 
 ```bash title="Terminal"
-npx cezar-run run "add a --json flag to the export command"   # run one task without the browser
-npx cezar-run init                                            # create .ai/cezar/ in the project
-npx cezar-run@nightly                                         # try the latest nightly build
+node packages/cezar/dist/index.js run "add a --json flag to the export command"   # run one task without the browser
+node packages/cezar/dist/index.js init                                            # create .ai/cezar/ in the project
 ```
 
 ## Run Cezar on a server
@@ -69,7 +71,7 @@ npx cezar-run@nightly                                         # try the latest n
 To reach the cockpit from anywhere, including your phone, install it as a service with HTTPS and a login:
 
 ```bash title="Terminal"
-npx cezar-run server-install --platform ubuntu-vps
+node packages/cezar/dist/index.js server-install --platform ubuntu-vps
 ```
 
-The repository has step-by-step instructions for an [Ubuntu VPS](https://github.com/open-mercato/cezar/blob/main/docs/server-install/ubuntu-vps.md) and for [macOS with ngrok](https://github.com/open-mercato/cezar/blob/main/docs/server-install/macosx-ngrok.md).
+The repository has step-by-step instructions for an [Ubuntu VPS](https://github.com/mzhernosek/cezar/blob/develop/docs/server-install/ubuntu-vps.md) and for [macOS with ngrok](https://github.com/mzhernosek/cezar/blob/develop/docs/server-install/macosx-ngrok.md).

@@ -62,8 +62,8 @@ export const en = {
   'routing.preview.candidates.quota': ' · quota {state} ({source})',
 
   'routing.settings.project.title': 'Project routing',
-  'routing.settings.project.description': 'Auto routing is on by default. Pick the strategy and per-account concurrency caps, or turn it off for this repo.',
-  'routing.settings.project.enabledHint': 'Auto is on unless you turn this off. An explicit off here cannot be weakened by a global default.',
+  'routing.settings.project.description': 'Choose whether to enable Auto routing for this project, along with its strategy and per-account concurrency caps.',
+  'routing.settings.project.enabledHint': 'Routing is off unless enabled by a policy, environment or task choice. An explicit off here takes precedence.',
   'routing.settings.global.title': 'Global defaults',
   'routing.settings.global.description': 'Defaults every project inherits until it sets its own. Stored in ~/.cezar/config.json.',
   'routing.settings.global.enabledHint': 'Workspace-wide switch. An explicit off here disables routing for every project and cannot be weakened below.',

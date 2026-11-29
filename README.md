@@ -31,21 +31,15 @@ This project is an independent, modified fork of Cezar by Patryk Lewczuk. It is 
 </div>
 
 <p align="center">
-  <a href="https://cezar.run/">
-    <img alt="Website: cezar.run" src="https://img.shields.io/badge/website-cezar.run-9655FD" /></a>
+  <a href="https://github.com/mzhernosek/cezar">
+    <img alt="GitHub: mzhernosek/cezar" src="https://img.shields.io/badge/GitHub-mzhernosek%2Fcezar-181717?logo=github" /></a>
   <a href="LICENSE">
     <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue.svg" /></a>
-  <a href="https://www.npmjs.com/package/@open-mercato/cezar">
-    <img alt="npm version" src="https://img.shields.io/npm/v/@open-mercato/cezar" /></a>
   <img alt="Node 20+" src="https://img.shields.io/badge/node-20%2B-339933" />
-  <a href="https://github.com/open-mercato/cezar/pulls">
+  <a href="https://github.com/mzhernosek/cezar/pulls">
     <img alt="PRs welcome!" src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat" /></a>
 </p>
 
-<p align="center">
-  <a href="https://openmercatocloud.com/247agentic-cear" target="_blank" rel="noopener">
-    <img src="docs/screenshots/cloud-banner.svg" alt="Use cezar on a cloud sandbox for 24/7 coding. Start for free." width="720" /></a>
-</p>
 
 <div align="center">
   <a href="https://www.youtube.com/watch?v=nNLJm9gArnE" target="_blank" rel="noopener">
@@ -60,12 +54,12 @@ This project is an independent, modified fork of Cezar by Patryk Lewczuk. It is 
 - 🖥️&nbsp;Uses your own `claude`, `codex`, `copilot`, `cursor`, `agy` (Antigravity), `gemini`, `junie`, `kimi` (Kimi Code), `omp`, `opencode` or `pi` login. No API key needed.
 - ☁️&nbsp;Easy to set up on a VPS, so your agents keep working when your laptop is closed.
 - 📱&nbsp;Fully responsive. Start and review tasks from your phone.
-- 🔀&nbsp;Every task gets its own git worktree, so several agents can work at the same time. Extra tasks wait in a queue.
+- 🔀&nbsp;Run tasks in isolated git worktrees or in place. Extra tasks wait in a queue.
 - 🤖&nbsp;Turn on **Autonomous** and a run never stops to ask. It just finishes.
 - 📡&nbsp;Watch it work live: agent text, tool calls, tokens and cost.
 - 🏁&nbsp;Run the same task ×2 or ×3, compare the diffs and keep the best one.
 - 🧩&nbsp;Skills are Markdown files and workflows are short YAML files. Mix agents per step.
-- 🐙&nbsp;Run the agent straight on a GitHub issue. Nothing merges on its own.
+- 🐙&nbsp;Run the agent straight on a GitHub issue. Optional auto-merge follows the configured review and approval gates.
 - 📂&nbsp;One cockpit for all your projects.
 - 📊&nbsp;A workspace dashboard shows what needs you, what is running and what finished across your projects.
 - 💸&nbsp;Track reported cost and token usage by project in **Usage & cost**.
@@ -76,9 +70,9 @@ This project is an independent, modified fork of Cezar by Patryk Lewczuk. It is 
 
 ### This fork adds
 
-Intelligent AI development on top of upstream Cezar. New capabilities stay **opt-in**; with them off, upstream behavior is unchanged. Rollout is tracked in the [routing roadmap](tasks/README.md).
+This fork adds AI routing and optional development workflows to upstream Cezar. Rollout is tracked in the [routing roadmap](tasks/README.md).
 
-- 🧭&nbsp;**Intelligent routing** — strategies `Auto` / `Economy` / `Balanced` / `Quality` / `Manual` classify the task and pick an eligible runner and model from what is actually installed, with a saved explanation of why.
+- 🧭&nbsp;**AI routing** — a chosen LLM evaluates the task and selects an eligible agent and discovered model, with an explanation saved with the task. Choose `Auto` for a task or enable routing in Settings; `Manual` keeps your selection.
 - 📋&nbsp;**Richer task intake** — priority, risk, acceptance criteria, dependencies and a configurable integration branch (`dev` / `develop` or your own) before the run starts.
 - 🔀&nbsp;**PR pipeline** — feature branch → draft PR against the integration branch → CI checks + independent AI review → bounded auto-fix loop on the same branch.
 - 🛡️&nbsp;**Opt-in auto-merge to `dev`** — fail-closed gates on exact head SHA, required checks and review; never merges to production by default and never bypasses branch protection.
@@ -87,7 +81,7 @@ Intelligent AI development on top of upstream Cezar. New capabilities stay **opt
 
 ## Screenshots
 
-**Parallel tasks** — Run and queue many tasks, each in its own git worktree.
+**Parallel tasks** — Run and queue multiple tasks, with git worktrees for isolation.
 
 [![Parallel tasks: Run and queue many tasks, each in its own git worktree.](docs/screenshots/task-view.png)](docs/screenshots/task-view.png)
 
@@ -135,47 +129,37 @@ Intelligent AI development on top of upstream Cezar. New capabilities stay **opt
 
 ## Quick start
 
-The npm commands below install upstream Cezar. To run this fork from source, see [Contributing](#contributing).
+You need **Node 20+**, Git, and at least one logged-in agent CLI, such as [Claude Code](https://github.com/anthropics/claude-code), [Codex](https://github.com/openai/codex), [OpenCode](https://opencode.ai) or another [supported backend](docs/reference.md#coding-agent-backends). `gh` is optional.
 
-You need **Node 20+** and at least one agent CLI you're logged into:
-[Claude Code](https://github.com/anthropics/claude-code), [Codex](https://github.com/openai/codex),
-[GitHub Copilot CLI](https://github.com/github/copilot-cli), [OpenCode](https://opencode.ai),
-[Cursor Agent](https://cursor.com/docs/cli/overview), [Google Antigravity CLI](https://antigravity.google/docs/cli), [Junie](https://junie.jetbrains.com/cli), [Kimi Code](https://moonshotai.github.io/kimi-code/), [OMP](https://omp.sh), [pi](https://github.com/badlogic/pi-mono) or
-[Gemini CLI](https://github.com/google-gemini/gemini-cli) (needs an API key, Vertex AI or a Workspace licence — personal Google sign-in no longer works for it).
-`git` and `gh` are optional.
+Build and run this fork from source:
 
 ```bash
-cd your-repo
-npx cezar-run
+git clone --branch develop https://github.com/mzhernosek/cezar.git
+cd cezar
+npm ci
+npm run build
+node packages/cezar/dist/index.js
 ```
 
-This opens the cockpit at `http://localhost:4321`. If a compatible cockpit is already running,
-the command reuses it, adds the current project when needed, and opens that project's page instead
-of starting a duplicate server. Type a task, pick a workflow, then hit **Start**. `npx cezar-cli`
-still works too — it's the same package under its older name.
+The cockpit opens at `http://localhost:4321`. Add the project you want to work on, describe a task and select a workflow. To launch cezar for a specific project, pass `serve --repo /path/to/project` to the same command. A compatible running cockpit is reused.
 
-```bash
-npx cezar-run run "add a --json flag to the export command"   # headless, no browser
-npx cezar-run init                                            # scaffold .ai/cezar/
-npx cezar-run@nightly                                         # try tonight's build
-```
-
-> Just want to look around? Run `CEZ_DRY_RUN=1 npx cezar-run`. It uses a built-in mock agent, so you don't need to log in.
+For a local preview without signing in, run `CEZ_DRY_RUN=1 node packages/cezar/dist/index.js`. It uses mock agents. The upstream `npx cezar-run` package does not contain this fork's changes.
 
 ### Run it on a server
 
+From the built checkout, run:
+
 ```bash
-npx cezar-run server-install --platform ubuntu-vps
+node packages/cezar/dist/index.js server-install --platform ubuntu-vps
 ```
 
-This sets up HTTPS, a login and a system service, so you can open the cockpit from anywhere, including your phone.
-There are guides for [Ubuntu VPS](docs/server-install/ubuntu-vps.md) and [macOS + ngrok](docs/server-install/macosx-ngrok.md).
+See the [Ubuntu VPS](docs/server-install/ubuntu-vps.md) and [macOS + ngrok](docs/server-install/macosx-ngrok.md) guides for setup and remote access.
 
 ## How it works
 
 1. **You describe a task.** Type it, attach files, or start from a GitHub issue.
-2. **cezar runs a workflow** (agent steps plus shell checks) in a new git worktree, using your agent CLI.
-3. **The cockpit streams every step live.** If a check fails, the agent tries again and sees the error.
+2. **cezar runs a workflow** (agent steps plus shell checks) in a git worktree or in place, using your agent CLI.
+3. **The cockpit streams every step live.** A workflow can retry a failed check and give the error to the agent.
 4. **You check the result.** Read the diff, send notes back, or open a draft PR.
 
 A workflow is a small YAML file in `.ai/cezar/workflows/`:
@@ -197,6 +181,18 @@ browser: [browser and mobile e2e as a verification step](docs/e2e-verification.m
 turns an agentic e2e run — or an independent QA exploration — into the gate a
 task has to pass.
 
+## AI routing
+
+AI routing in this fork uses an LLM to choose an executor. It sends the task, the selected strategy and the eligible agents with their discovered models to the routing agent. Cezar checks the answer against the available candidates and quota state, then saves the choice and its explanation. It does not use keyword matching to make the live choice.
+
+1. Run this fork from source using the [quick start](#quick-start).
+2. In **Settings → Routing**, choose the routing agent and, optionally, its model. The routing agent must support read-only mode. Without an explicit selection, cezar tries the default agent, then another available read-only-capable agent.
+3. Choose **Auto** in the task's **Options → Routing**, or enable routing for a project or globally in Settings. Without an explicit Auto choice or enabled policy, routing is off. An explicit disable in Settings or `CEZ_ROUTING=0` takes precedence. Choose **Manual** to keep your selected agent and model.
+
+`Economy`, `Balanced`, `Quality` and `Custom` are strategy inputs to the routing LLM, not guarantees about price, speed or quality. Explicit agent and model choices in workflow steps take precedence; a model lock prevents model selection and rejects an explicitly pinned model. If a model catalog is unavailable, an agent can be selected with its native default model; cezar does not invent a model name.
+
+Each routing decision uses a model call and can spend tokens. The optional **Routing preview** makes a separate call. If the routing agent fails, times out or returns an invalid choice, the task fails with an error; it does not silently fall back to another router. In `CEZ_DRY_RUN=1`, routing uses a mock decision without calling a real model.
+
 ## Automations
 
 Turn repeatable work into an automation: check dependencies every morning, draft
@@ -216,7 +212,7 @@ changes in separate modules or a fresh review of a finished branch. Each child
 gets its own worktree, appears under its parent in the task list and reports back
 into the parent session.
 cezar limits a parent to four children in flight; when a parent has a budget,
-its children share that budget. Nothing auto-merges.
+its children share that budget. Dispatch itself does not merge changes.
 
 ## Documentation
 
@@ -244,7 +240,7 @@ contributions (including AI-generated snippets). Community standards are in
 - Want to contribute? PRs are welcome. See [local development](docs/reference.md#local-development) to get started:
 
 ```bash
-git clone --branch feature/ai-routing https://github.com/mzhernosek/cezar.git && cd cezar
+git clone --branch develop https://github.com/mzhernosek/cezar.git && cd cezar
 npm ci
 npm run dev
 ```
@@ -264,6 +260,8 @@ Upstream remains MIT-licensed. The original copyright notice and full license te
 - Upstream npm snapshot publication stays limited to the upstream repository.
 
 This fork is maintained at [mzhernosek/cezar](https://github.com/mzhernosek/cezar). Run it from source under [Contributing](#contributing). Upstream baseline and sync notes live in [UPSTREAM.md](UPSTREAM.md).
+
+The fork's version history and release workflow are described in [docs/versioning.md](docs/versioning.md).
 
 ## License
 

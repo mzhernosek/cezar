@@ -33,19 +33,19 @@ sources:
 ---
 ## Starting Cezar from a terminal
 
-Cezar requires Node.js 20 or later. Start it in your project directory. The package includes a built browser interface. Agent tools must be installed and signed in on the same machine. Cezar uses gh for GitHub integrations.
+Cezar requires Node.js 20 or later. Install this fork as a command with `npm run install-as-command` from its checkout, then start it in your project directory. The package includes a built browser interface. Agent tools must be installed and signed in on the same machine. Cezar uses gh for GitHub integrations.
 
 The default command is serve. The server listens on 127.0.0.1, normally on port 4321. If that port is busy, read the actual address from the cockpit → message. Use --repo to select another directory and --no-open to prevent the browser from opening automatically.
 
 ```bash
 cd /path/to/project
-npx cezar-run --no-open
+cezar --no-open
 
 # Show help without starting a task
-npx cezar-run --help
+cezar --help
 
 # Specify a directory and port
-npx cezar-run serve --repo /path/to/project --port 4321 --no-open
+cezar serve --repo /path/to/project --port 4321 --no-open
 ```
 
 ## Local commands and server commands
@@ -59,7 +59,7 @@ npx cezar-run serve --repo /path/to/project --port 4321 --no-open
 | `cezar init` | Adds an example workflow and skill without overwriting existing files. |
 | cezar install / update / versions | Installs or updates the managed launcher, or lists installed versions. |
 
-> **Good to know**: cezar, cez, cezar-cli, and cezar-run are names for the same program in the package. Examples using cezar alone assume it is installed in PATH. Otherwise, use `npx cezar-run`.
+> **Good to know**: cezar, cez, cezar-cli, and cezar-run are names for the same program in the package. Examples using cezar alone assume it is installed in PATH. Without a PATH install, run `node packages/cezar/dist/index.js` from the built checkout.
 
 ## Connecting the CLI to a specific project
 
@@ -68,7 +68,7 @@ Commands that connect to the server require `CEZ_API_URL`. Without it, the CLI e
 ```bash
 export CEZ_API_URL=http://127.0.0.1:4321
 export CEZ_PROJECT_ID=project-id
-npx cezar-run runs list --status running,review --json
+cezar runs list --status running,review --json
 ```
 
 ## Where configuration is stored

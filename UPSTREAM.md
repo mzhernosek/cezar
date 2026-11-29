@@ -4,7 +4,7 @@
 - Upstream remote: [open-mercato/cezar](https://github.com/open-mercato/cezar) (upstream).
 - Starting revision: [05adf75ac9400ce7a3a032217f1aadb030c8eb4f](https://github.com/open-mercato/cezar/commit/05adf75ac9400ce7a3a032217f1aadb030c8eb4f). Package version at that commit is development `0.20.0`. No git tag points at the starting revision.
 - Nearest subsequent upstream release tag: [v0.20.0](https://github.com/open-mercato/cezar/releases/tag/v0.20.0) at [2e6b2fd53c779f03d99cb81ffe0c579a53102ae3](https://github.com/open-mercato/cezar/commit/2e6b2fd53c779f03d99cb81ffe0c579a53102ae3) (descendant of the starting revision; not the fork baseline).
-- Fork development for the routing initiative is on `feature/ai-routing`. See the [fork changelog](CHANGELOG.fork.md) and [implementation plan](tasks/README.md).
+- The fork's development branch is `develop`; `main` carries its release baseline. See the [fork changelog](CHANGELOG.fork.md), [versioning guide](docs/versioning.md), and [implementation plan](tasks/README.md).
 
 ## ADR · Extend the upstream run lifecycle
 

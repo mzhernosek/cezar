@@ -22,7 +22,7 @@ export function baseOptions(): BaseLayoutProps {
         </>
       ),
     },
-    links: [{ text: 'cezar.run', url: 'https://cezar.run/', external: true }],
+    links: [{ text: 'GitHub', url: 'https://github.com/mzhernosek/cezar', external: true }],
     githubUrl: `https://github.com/${gitConfig.user}/${gitConfig.repo}`,
   };
 }

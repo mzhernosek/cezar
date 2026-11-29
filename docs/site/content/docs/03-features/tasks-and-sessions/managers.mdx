@@ -9,41 +9,24 @@ related:
 sources:
   - label: "Specification"
     path: .ai/specs/2026-10-31-managers.md
-    commit: 0efe2ba515c68a6df4279f6984073c594155b3cd
   - label: "Manager system prompt"
     path: packages/cezar/src/managers/prompts.ts
-    line: 10
-    commit: 0efe2ba515c68a6df4279f6984073c594155b3cd
   - label: "Turns, watch checks, and approvals"
     path: packages/cezar/src/managers/engine.ts
-    line: 605
-    commit: 0efe2ba515c68a6df4279f6984073c594155b3cd
   - label: "Attention items"
     path: packages/cezar/src/managers/snapshot.ts
-    line: 85
-    commit: 0efe2ba515c68a6df4279f6984073c594155b3cd
   - label: "The agent's commands"
     path: packages/cezar/src/managers/manager-cli.ts
-    commit: 0efe2ba515c68a6df4279f6984073c594155b3cd
   - label: "Connectors specification"
     path: .ai/specs/2026-11-12-manager-connectors.md
-    commit: 86158b12ea6d5ac2d68cd469d2701e46c5e562f5
   - label: "Setup screen"
     path: packages/web/src/routes/manager/manager-new.tsx
-    line: 51
-    commit: 0efe2ba515c68a6df4279f6984073c594155b3cd
   - label: "Settings menu and jobs"
     path: packages/web/src/routes/manager/manager-settings.tsx
-    line: 186
-    commit: 0efe2ba515c68a6df4279f6984073c594155b3cd
   - label: "Tool limits on Claude"
     path: packages/cezar/src/core/claude-cli-runner.ts
-    line: 506
-    commit: 0efe2ba515c68a6df4279f6984073c594155b3cd
   - label: "Tool limits on Pi"
     path: packages/cezar/src/core/pi-runner.ts
-    line: 293
-    commit: 0efe2ba515c68a6df4279f6984073c594155b3cd
 ---
 A manager is a global, long-lived agent you chat with instead of visiting each repository. It watches the projects connected to it, tells you what needs you, starts and steers tasks, sets up automations, and proposes merges. Tasks stay where they are, and the manager is your point of contact above them. No project owns a manager, and you can create several.
 

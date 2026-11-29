@@ -3,16 +3,16 @@
 </p>
 
 <div align="center">
-  <h1>Cezar — оркестрация сотен AI coding-агентов, 24/7.</h1>
+  <h1>Cezar — управление сотнями ИИ-агентов для разработки, круглосуточно.</h1>
 </div>
 
-Этот проект — независимый модифицированный форк Cezar авторства Patryk Lewczuk. Это не официальный выпуск upstream-проекта. См. [Основано на Cezar](#основано-на-cezar).
+Этот проект — независимый форк Cezar, созданного Patryk Lewczuk. Это модифицированная версия, а не официальный выпуск исходного проекта. Подробнее — в разделе [«Основано на Cezar»](#основано-на-cezar).
 
 <p align="center">
   <a href="https://www.youtube.com/watch?v=nNLJm9gArnE">Демо</a>&nbsp;·
   <a href="#быстрый-старт">Быстрый старт</a>&nbsp;·
   <a href="docs/reference.md">Документация</a>&nbsp;·
-  <a href="https://github.com/mzhernosek/cezar/issues">Issues форка</a>
+  <a href="https://github.com/mzhernosek/cezar/issues">Обсуждение и ошибки</a>
 </p>
 
 <p align="center">
@@ -21,211 +21,206 @@
 
 > Перевод README.md; при расхождениях приоритет у английской версии.
 
-> Compatibility note: в ближайшем минорном релизе строки списка GitHub могут не включать `body`. Клиентам уже сейчас стоит
-> подтягивать полный текст из `/api/v1/github/comments/:kind/:number` (`detail.body`).
+> Совместимость: в следующем минорном выпуске элементы списков GitHub могут перестать содержать поле `body`.
+> Клиентам следует получать полный текст через `/api/v1/github/comments/:kind/:number` (`detail.body`).
 
 <div align="center">
   <h2>
-    Один центр управления для Claude Code, Codex, OpenCode и других coding-агентов.<br />
-    Направляйте каждую задачу нужному агенту, автоматизируйте review в <code>dev</code>,<br />
-    а production-релизы оставляйте под контролем человека.
+    Единый центр управления для Claude Code, Codex, OpenCode и других агентов разработки.<br />
+    Поручайте задачи подходящим агентам и автоматизируйте проверку изменений для <code>dev</code>.<br />
+    Выпуск в production остаётся под контролем человека.
   </h2>
 </div>
 
 <p align="center">
-  <a href="https://cezar.run/">
-    <img alt="Website: cezar.run" src="https://img.shields.io/badge/website-cezar.run-9655FD" /></a>
+  <a href="https://github.com/mzhernosek/cezar">
+    <img alt="GitHub: mzhernosek/cezar" src="https://img.shields.io/badge/GitHub-mzhernosek%2Fcezar-181717?logo=github" /></a>
   <a href="LICENSE">
     <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue.svg" /></a>
-  <a href="https://www.npmjs.com/package/@open-mercato/cezar">
-    <img alt="npm version" src="https://img.shields.io/npm/v/@open-mercato/cezar" /></a>
   <img alt="Node 20+" src="https://img.shields.io/badge/node-20%2B-339933" />
-  <a href="https://github.com/open-mercato/cezar/pulls">
+  <a href="https://github.com/mzhernosek/cezar/pulls">
     <img alt="PRs welcome!" src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat" /></a>
 </p>
 
-<p align="center">
-  <a href="https://openmercatocloud.com/247agentic-cear" target="_blank" rel="noopener">
-    <img src="docs/screenshots/cloud-banner.svg" alt="Запускайте cezar в облачном sandbox круглосуточно. Начните бесплатно." width="720" /></a>
-</p>
 
 <div align="center">
   <a href="https://www.youtube.com/watch?v=nNLJm9gArnE" target="_blank" rel="noopener">
     <img src="docs/screenshots/video-thumbnail.jpg" alt="Знакомство с Cezar — инструментом параллельной разработки с AI (видео)" width="720" />
   </a>
-  <p align="center"><em>▶ Смотреть видео: Meet cezar, your new parallel coding tool.</em></p>
+  <p align="center"><em>▶ Видео: знакомство с cezar — инструментом параллельной разработки.</em></p>
 </div>
 
 ## Возможности
 
-- 💯&nbsp;Бесплатный и open source.
-- 🖥️&nbsp;Использует ваш логин в `claude`, `codex`, `copilot`, `cursor`, `agy` (Antigravity), `gemini`, `junie`, `kimi` (Kimi Code), `omp`, `opencode` или `pi`. API-ключ не обязателен.
-- ☁️&nbsp;Легко поднять на VPS, чтобы агенты продолжали работать, когда ноутбук закрыт.
+- 💯&nbsp;Бесплатный проект с открытым исходным кодом.
+- 🖥️&nbsp;Работает с вашими учётными записями `claude`, `codex`, `copilot`, `cursor`, `agy` (Antigravity), `gemini`, `junie`, `kimi` (Kimi Code), `omp`, `opencode` или `pi`. Для большинства агентов отдельный API-ключ не нужен.
+- ☁️&nbsp;Запустите cezar на VPS, чтобы агенты продолжали работать, когда ноутбук выключен.
 - 📱&nbsp;Полностью адаптивный интерфейс. Запускайте и проверяйте задачи с телефона.
-- 🔀&nbsp;У каждой задачи свой git worktree, поэтому несколько агентов могут работать одновременно. Остальные ждут в очереди.
-- 🤖&nbsp;Включите **Autonomous** — run не останавливается с вопросами, а доводит задачу до конца.
+- 🔀&nbsp;Запускайте задачи в отдельных git worktree или в текущей рабочей папке. Остальные задачи ждут в очереди.
+- 🤖&nbsp;Включите **Autonomous**, чтобы агент работал без остановок на вопросы.
 - 📡&nbsp;Смотрите работу вживую: текст агента, вызовы инструментов, токены и стоимость.
-- 🏁&nbsp;Запустите одну задачу ×2 или ×3, сравните diff и оставьте лучший вариант.
-- 🧩&nbsp;Skills — это Markdown-файлы, workflows — короткие YAML. Агентов можно смешивать по шагам.
-- 🐙&nbsp;Запускайте агента прямо по GitHub issue. Ничего не мержится само.
-- 📂&nbsp;Один cockpit для всех ваших проектов.
-- 📊&nbsp;Дашборд workspace показывает, что ждёт вас, что сейчас выполняется и что уже завершено.
+- 🏁&nbsp;Запустите одну задачу два или три раза, сравните изменения и оставьте лучший вариант.
+- 🧩&nbsp;Навыки (skills) хранятся в Markdown, сценарии (workflows) — в YAML. На разных шагах можно использовать разных агентов.
+- 🐙&nbsp;Запускайте агента по задаче из GitHub. При желании включите автоматическое слияние с проверкой настроенных условий и одобрений.
+- 📂&nbsp;Управляйте всеми проектами из одного интерфейса.
+- 📊&nbsp;Общая панель показывает задачи, которые требуют вашего внимания, выполняются или уже завершены.
 - 💸&nbsp;Отслеживайте заявленную стоимость и расход токенов по проектам в **Usage & cost**.
 - ⏰&nbsp;Планируйте повторяющуюся работу или запускайте задачи по событиям GitHub и поддерживаемых трекеров через **Automations**.
-- 🌳&nbsp;Агенты могут делегировать независимую работу дочерним задачам — каждая в своём worktree — и получать отчёты в родительской сессии.
-- 🎫&nbsp;Подключите **Jira или Linear**, чтобы просматривать issues и запускать задачи из трекера проекта.
+- 🌳&nbsp;Агенты могут создавать дочерние задачи для независимой работы. Каждая выполняется в своём worktree и отчитывается в родительской сессии.
+- 🎫&nbsp;Подключите **Jira или Linear**, чтобы просматривать задачи трекера и запускать их в cezar.
 - 💾&nbsp;Без базы данных. Всё хранится обычными файлами в `.ai/cezar/`.
 
 ### Что добавляет этот форк
 
-Интеллектуальная AI-разработка поверх upstream Cezar. Новые возможности **opt-in**: при выключенных опциях поведение upstream не меняется. Ход внедрения — в [routing roadmap](tasks/README.md).
+Этот форк добавляет к исходному Cezar AI-роутинг и дополнительные рабочие процессы. Ход внедрения описан в [плане разработки](tasks/README.md).
 
-- 🧭&nbsp;**Intelligent routing** — стратегии `Auto` / `Economy` / `Balanced` / `Quality` / `Manual` классифицируют задачу и выбирают допустимый runner и модель из реально установленных, с сохранённым объяснением выбора.
-- 📋&nbsp;**Расширенная постановка задач** — приоритет, риск, критерии приёмки, зависимости и настраиваемая integration-ветка (`dev` / `develop` или своя) до старта run.
-- 🔀&nbsp;**PR pipeline** — feature-ветка → draft PR в integration-ветку → CI-проверки + независимое AI-review → ограниченный цикл автоисправлений на той же ветке.
-- 🛡️&nbsp;**Opt-in auto-merge в `dev`** — fail-closed гейты по точному head SHA, обязательным checks и review; в production по умолчанию не мержит и не обходит branch protection.
-- 🚀&nbsp;**Релизы под контролем человека** — staging может деплоиться из `dev`; для production нужно явное подтверждение конкретного commit SHA доверенным CI/CD. У агентов нет production deploy credentials.
-- 📉&nbsp;**Честные квоты** — reported usage, observed exhaustion и оценки помечены; unknown остаётся unknown. Платный overage только если вы его включите.
+- 🧭&nbsp;**AI-роутинг** — выбранная LLM оценивает задачу и выбирает доступного агента и обнаруженную модель, сохраняя объяснение. Выберите `Auto` для задачи или включите роутинг в настройках; `Manual` сохраняет ваш выбор.
+- 📋&nbsp;**Расширенное описание задачи** — перед запуском можно задать приоритет, риск, критерии приёмки, зависимости и интеграционную ветку (`dev`, `develop` или другую).
+- 🔀&nbsp;**Процесс работы с PR** — ветка задачи → черновик PR в интеграционную ветку → проверки CI и независимое ИИ-ревью → ограниченный цикл исправлений в той же ветке.
+- 🛡️&nbsp;**Автоматическое слияние в `dev` по желанию** — перед слиянием проверяются точный SHA, обязательные проверки и ревью. Защита ветки не обходится; слияние в production по умолчанию отключено.
+- 🚀&nbsp;**Релизы под контролем человека** — развёртывание в staging возможно из `dev`. Для production требуется подтверждение конкретного SHA коммита через доверенный CI/CD. Учётные данные для развёртывания в production агентам не передаются.
+- 📉&nbsp;**Прозрачные квоты** — данные провайдера, обнаруженное исчерпание лимита и оценки помечаются отдельно. Неизвестные значения остаются неизвестными; платное превышение лимита включается только по вашему выбору.
 
 ## Скриншоты
 
-**Параллельные задачи** — запускайте и ставьте в очередь много задач, у каждой свой git worktree.
+**Параллельные задачи** — запускайте и ставьте в очередь несколько задач, изолируя их с помощью git worktree.
 
-[![Параллельные задачи: запуск и очередь задач, каждая в своём git worktree.](docs/screenshots/task-view.png)](docs/screenshots/task-view.png)
+[![Параллельные задачи и очередь; git worktree обеспечивают изоляцию.](docs/screenshots/task-view.png)](docs/screenshots/task-view.png)
 
-**Live run** — каждый шаг, вызов инструмента и токен — по мере выполнения.
+**Ход выполнения** — шаги, вызовы инструментов и расход токенов в реальном времени.
 
-[![Live run: каждый шаг, вызов инструмента и токен по мере выполнения.](docs/screenshots/live-run.png)](docs/screenshots/live-run.png)
+[![Ход выполнения: шаги, вызовы инструментов и токены.](docs/screenshots/live-run.png)](docs/screenshots/live-run.png)
 
-**Варианты** — запустите задачу ×2 или ×3 и оставьте лучший diff.
+**Варианты** — запустите задачу два или три раза и выберите лучший результат.
 
-[![Варианты: запуск задачи ×2 или ×3 и выбор лучшего diff.](docs/screenshots/variants-compare.png)](docs/screenshots/variants-compare.png)
+[![Варианты: запуск задачи несколько раз и выбор лучшего результата.](docs/screenshots/variants-compare.png)](docs/screenshots/variants-compare.png)
 
-**Workflows** — собирайте pipeline задачи как граф узлов: агенты, checks, циклы, гейты, PR и CI, сохраняется в YAML.
+**Workflows** — собирайте сценарий задачи из агентов, проверок, циклов, этапов согласования, PR и CI. Сценарий сохраняется в YAML.
 
-[![Workflows: навыки и проверки в цепочку, сохраняется как YAML.](docs/screenshots/workflow-builder.png)](docs/screenshots/workflow-builder.png)
+[![Workflows: навыки и проверки в сценарии, который сохраняется в YAML.](docs/screenshots/workflow-builder.png)](docs/screenshots/workflow-builder.png)
 
-**GitHub** — передайте открытый issue агенту в один клик.
+**GitHub** — передайте открытую задачу агенту в один клик.
 
-[![GitHub: передача открытого issue агенту в один клик.](docs/screenshots/github-issues.png)](docs/screenshots/github-issues.png)
+[![GitHub: передача открытой задачи агенту в один клик.](docs/screenshots/github-issues.png)](docs/screenshots/github-issues.png)
 
-**Skills + Autonomous** — выберите playbook, включите Autonomous и уходите.
+**Skills + Autonomous** — выберите набор инструкций и включите автономный режим.
 
-[![Skills + Autonomous: playbook, переключатель Autonomous.](docs/screenshots/skills-autonomous.png)](docs/screenshots/skills-autonomous.png)
+[![Skills + Autonomous: выбор инструкций и переключатель автономного режима.](docs/screenshots/skills-autonomous.png)](docs/screenshots/skills-autonomous.png)
 
-**Dashboard** — что ждёт вашего ввода или review, что выполняется и что завершено по всему workspace.
+**Dashboard** — задачи всех проектов: ожидающие вашего ответа или проверки, выполняющиеся и завершённые.
 
-[![Dashboard: счётчики задач workspace, запросы на review и недавние результаты.](docs/screenshots/dashboard.png)](docs/screenshots/dashboard.png)
+[![Dashboard: счётчики задач, запросы на проверку и недавние результаты.](docs/screenshots/dashboard.png)](docs/screenshots/dashboard.png)
 
 **Usage & cost** — сравнивайте заявленные траты и расход токенов по проектам.
 
 [![Usage and cost: заявленные траты, входные и выходные токены, разбивка по проектам.](docs/screenshots/usage-costs.png)](docs/screenshots/usage-costs.png)
 
-**Automations** — планируйте обслуживание и review, смотрите неделю вперёд рядом с триггерами GitHub.
+**Automations** — планируйте обслуживание и проверки, просматривайте расписание и события GitHub.
 
-[![Automations: недельный календарь запланированных задач и триггер review pull request.](docs/screenshots/automation-calendar.png)](docs/screenshots/automation-calendar.png)
+[![Automations: недельный календарь задач и условие запуска проверки pull request.](docs/screenshots/automation-calendar.png)](docs/screenshots/automation-calendar.png)
 
-**На телефоне** — тот же cockpit: от списка задач до diff.
+**На телефоне** — тот же интерфейс: от списка задач до просмотра изменений.
 
 <table>
   <tr>
     <td width="33%"><img src="docs/screenshots/mobile-tasks.png" alt="Список задач на мобильном" /></td>
     <td width="33%"><img src="docs/screenshots/mobile-session.png" alt="Сессия на мобильном" /></td>
-    <td width="33%"><img src="docs/screenshots/mobile-review.png" alt="Просмотр diff на мобильном" /></td>
+    <td width="33%"><img src="docs/screenshots/mobile-review.png" alt="Просмотр изменений на телефоне" /></td>
   </tr>
 </table>
 
 ## Быстрый старт
 
-Команды npm ниже ставят upstream Cezar. Чтобы запустить этот форк из исходников, см. [Участие](#участие).
+Понадобятся **Node 20+**, Git и хотя бы один агент с CLI, в котором вы вошли в учётную запись: например, [Claude Code](https://github.com/anthropics/claude-code), [Codex](https://github.com/openai/codex), [OpenCode](https://opencode.ai) или другой [поддерживаемый агент](docs/reference.md#coding-agent-backends). `gh` необязателен.
 
-Нужны **Node 20+** и хотя бы один agent CLI, в который вы залогинены:
-[Claude Code](https://github.com/anthropics/claude-code), [Codex](https://github.com/openai/codex),
-[GitHub Copilot CLI](https://github.com/github/copilot-cli), [OpenCode](https://opencode.ai),
-[Cursor Agent](https://cursor.com/docs/cli/overview), [Google Antigravity CLI](https://antigravity.google/docs/cli), [Junie](https://junie.jetbrains.com/cli), [Kimi Code](https://moonshotai.github.io/kimi-code/), [OMP](https://omp.sh), [pi](https://github.com/badlogic/pi-mono) или
-[Gemini CLI](https://github.com/google-gemini/gemini-cli) (нужен API-ключ, Vertex AI или лицензия Workspace — личный Google sign-in для него больше не работает).
-`git` и `gh` опциональны.
+Соберите и запустите этот форк из исходного кода:
 
 ```bash
-cd your-repo
-npx cezar-run
+git clone --branch develop https://github.com/mzhernosek/cezar.git
+cd cezar
+npm ci
+npm run build
+node packages/cezar/dist/index.js
 ```
 
-Откроется cockpit на `http://localhost:4321`. Если совместимый cockpit уже запущен,
-команда переиспользует его, при необходимости добавит текущий проект и откроет страницу этого проекта
-вместо второго сервера. Введите задачу, выберите workflow и нажмите **Start**. `npx cezar-cli`
-тоже работает — это тот же пакет под старым именем.
+Интерфейс откроется по адресу `http://localhost:4321`. Добавьте нужный проект, опишите задачу и выберите сценарий. Чтобы сразу открыть конкретный проект, добавьте к той же команде `serve --repo /путь/к/проекту`. Если совместимый сервер уже работает, cezar подключится к нему.
 
-```bash
-npx cezar-run run "add a --json flag to the export command"   # headless, без браузера
-npx cezar-run init                                            # каркас .ai/cezar/
-npx cezar-run@nightly                                         # ночная сборка
-```
-
-> Хотите просто посмотреть? Запустите `CEZ_DRY_RUN=1 npx cezar-run`. Используется встроенный mock-агент — логин не нужен.
+Чтобы посмотреть интерфейс без входа в учётную запись, запустите `CEZ_DRY_RUN=1 node packages/cezar/dist/index.js`. Будут использованы тестовые агенты. Пакет исходного проекта `npx cezar-run` не содержит изменений этого форка.
 
 ### Запуск на сервере
 
+В собранной копии репозитория выполните:
+
 ```bash
-npx cezar-run server-install --platform ubuntu-vps
+node packages/cezar/dist/index.js server-install --platform ubuntu-vps
 ```
 
-Настраиваются HTTPS, логин и системный сервис, чтобы открывать cockpit откуда угодно, в том числе с телефона.
-Есть гайды для [Ubuntu VPS](docs/server-install/ubuntu-vps.md) и [macOS + ngrok](docs/server-install/macosx-ngrok.md).
+Инструкции по установке и удалённому доступу доступны для [Ubuntu VPS](docs/server-install/ubuntu-vps.md) и [macOS + ngrok](docs/server-install/macosx-ngrok.md).
 
 ## Как это работает
 
-1. **Вы описываете задачу.** Вводите текст, прикрепляете файлы или стартуете с GitHub issue.
-2. **cezar запускает workflow** (шаги агента плюс shell-проверки) в новом git worktree через ваш agent CLI.
-3. **Cockpit стримит каждый шаг вживую.** Если проверка падает, агент пробует снова и видит ошибку.
-4. **Вы смотрите результат.** Читаете diff, отправляете замечания или открываете draft PR.
+1. **Опишите задачу.** Введите текст, прикрепите файлы или выберите задачу из GitHub.
+2. **Cezar запустит сценарий** из шагов агента и команд проверки в git worktree или текущей папке.
+3. **Следите за выполнением.** Сценарий может повторить неудачную проверку и передать ошибку агенту.
+4. **Проверьте результат.** Просмотрите изменения, отправьте замечания или создайте черновик PR.
 
-Workflow — небольшой YAML-файл в `.ai/cezar/workflows/`:
+Сценарий — это небольшой YAML-файл в `.ai/cezar/workflows/`:
 
 ```yaml
 name: fix-and-verify
 steps:
   - id: implement
     prompt: "{{task}}"
-    skill: project-conventions   # optional: a Markdown skill from .ai/skills
-    runner: codex                # optional: which agent runs this step
+    skill: project-conventions   # необязательно: навык из .ai/skills в формате Markdown
+    runner: codex                # необязательно: агент для этого шага
   - id: verify
-    command: "npm test"          # exit 0 = pass
+    command: "npm test"          # код выхода 0 означает успех
     onFail: { retry: implement, max: 2 }
 ```
 
-Встроенный workflow `quick-task` работает без настройки. Проверкой может быть и
-браузер: [browser and mobile e2e as a verification step](docs/e2e-verification.md)
-превращает agentic e2e-прогон — или независимый QA-обход — в гейт, который задача должна пройти.
+Встроенный сценарий `quick-task` работает без настройки. Для проверки можно использовать и браузер:
+[руководство по браузерным и мобильным E2E-тестам](docs/e2e-verification.md) объясняет,
+как добавить агентный тест или независимую проверку в сценарий задачи.
+
+## AI-роутинг
+
+При включённом AI-роутинге языковая модель выбирает исполнителя задачи. Она получает текст задачи, выбранную стратегию и список доступных агентов с обнаруженными моделями. Cezar проверяет ответ с учётом доступных кандидатов и квот, затем сохраняет выбор и его объяснение. Поиск по ключевым словам для этого не используется.
+
+1. Запустите форк из исходного кода по [инструкции быстрого старта](#быстрый-старт).
+2. В **Settings → Routing** выберите агента-роутера и, при необходимости, его модель. Агент должен поддерживать режим только для чтения. Если выбор не задан, cezar сначала пробует агента по умолчанию, затем другого доступного агента с поддержкой этого режима.
+3. Выберите **Auto** в **Options → Routing** при создании задачи либо включите роутинг в настройках проекта или глобально. По умолчанию он выключен. Явное отключение в настройках или `CEZ_ROUTING=0` имеет приоритет. В режиме **Manual** используются выбранные вами агент и модель.
+
+`Economy`, `Balanced`, `Quality` и `Custom` передаются языковой модели как предпочтительная стратегия; они не гарантируют определённую цену, скорость или качество. Агент и модель, явно заданные в шаге сценария, имеют приоритет. Блокировка моделей запрещает их выбор и отклоняет явно заданную модель. Если каталог моделей недоступен, агент может быть выбран с его моделью по умолчанию.
+
+Каждое решение роутера требует вызова модели и может расходовать токены. Необязательный предпросмотр **Routing preview** делает отдельный вызов. Если агент-роутер завершится с ошибкой, превысит время ожидания или вернёт недопустимый выбор, задача завершится с ошибкой. Автоматического перехода к другому роутеру нет. При `CEZ_DRY_RUN=1` используется тестовое решение без вызова настоящей модели.
 
 ## Автоматизации
 
-Превращайте повторяющуюся работу в automation: проверка зависимостей каждое утро, черновик
-release notes по пятницам или review каждого нового pull request. Каждое совпадение или
-запланированный запуск создаёт обычную задачу cezar с выбранными workflow и агентом.
+Автоматизируйте повторяющуюся работу: проверку зависимостей каждое утро, подготовку
+описания выпуска по пятницам или проверку каждого нового pull request. При наступлении события
+или по расписанию cezar создаёт обычную задачу с выбранными сценарием и агентом.
 
-Создайте automation в **Automations** или попросите агента настроить её по промпту.
-Превью фильтров событий доступно до включения. В списке — триггеры, ближайшие
-запуски и недавние результаты; automation можно поставить на паузу в любой момент.
+Создайте автоматизацию в **Automations** или попросите агента настроить её по вашему запросу.
+Перед включением можно проверить фильтры событий. В списке показаны условия запуска, ближайшие
+запуски и недавние результаты. Автоматизацию можно в любой момент приостановить.
 
 [![Список автоматизаций: триггеры, следующие запуски и недавние исходы задач.](docs/screenshots/automations.png)](docs/screenshots/automations.png)
 
 ## Диспетчеризация задач
 
-Для независимых кусков работы агент может запускать дочерние задачи — например,
-изменения в отдельных модулях или свежий review готовой ветки. Каждый child
-получает свой worktree, отображается под родителем в списке задач и отчитывается
-в родительскую сессию.
-У родителя не больше четырёх children одновременно; если у родителя есть бюджет,
-дети делят его. Ничего не мержится автоматически.
+Для независимой работы агент может запускать дочерние задачи — например, поручить им
+изменения в отдельных модулях или проверку готовой ветки. Каждая задача получает свой
+worktree, отображается под родительской задачей и передаёт результат в её сессию.
+У одной родительской задачи может одновременно выполняться не более четырёх дочерних.
+Если у неё задан бюджет, он распределяется между дочерними задачами. Диспетчеризация сама по себе не сливает изменения.
 
 ## Документация
 
-На [сайте документации](docs/site/README.md) — searchable страницы возможностей, пошаговые гайды и архитектурные схемы. Локально: `npm run docs:dev`.
+На [сайте документации](docs/site/README.md) доступны поиск, описания возможностей, пошаговые руководства и схемы архитектуры. Для локального запуска используйте `npm run docs:dev`.
 
-Уведомления о жизненном цикле проекта — opt-in: запустите cezar с `CEZ_WEBHOOKS=1`, затем откройте **Settings → Webhooks** проекта. См. [гайд по приёмникам](packages/cezar/docs/webhooks.md): подписанный JSON, нативные уведомления Slack/Discord, внешние automation receivers и лимиты доставки.
+Уведомления о событиях проекта включаются отдельно: запустите cezar с `CEZ_WEBHOOKS=1`, затем откройте **Settings → Webhooks** проекта. [Руководство по получателям уведомлений](packages/cezar/docs/webhooks.md) описывает подписанный JSON, уведомления Slack и Discord, внешние системы автоматизации и ограничения доставки.
 
-В [reference](docs/reference.md) — всё остальное:
+В [справочнике](docs/reference.md) описаны:
 [конфигурация](docs/reference.md#configuration-optional),
 [переменные окружения](docs/reference.md#how-it-runs-agents),
 [бэкенды агентов](docs/reference.md#coding-agent-backends),
@@ -236,42 +231,44 @@ release notes по пятницам или review каждого нового pu
 
 ## Участие
 
-Правила вкладов — в [CONTRIBUTING.md](CONTRIBUTING.md), нормы сообщества — в
+Правила участия — в [CONTRIBUTING.md](CONTRIBUTING.md), нормы сообщества — в
 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Уязвимости сообщайте только через
-[SECURITY.md](SECURITY.md), не через публичные issues.
+[SECURITY.md](SECURITY.md), а не через публичные обсуждения.
 
-- Нашли баг или чего-то не хватает в этом форке? [Откройте issue форка](https://github.com/mzhernosek/cezar/issues) (шаблоны).
-- Хотите внести вклад? PR приветствуются. Старт — в [local development](docs/reference.md#local-development):
+- Нашли ошибку или хотите предложить улучшение? [Создайте обращение в репозитории форка](https://github.com/mzhernosek/cezar/issues), воспользовавшись шаблоном.
+- Хотите внести вклад? Прочитайте [инструкцию по локальной разработке](docs/reference.md#local-development):
 
 ```bash
-git clone --branch feature/ai-routing https://github.com/mzhernosek/cezar.git && cd cezar
+git clone --branch develop https://github.com/mzhernosek/cezar.git && cd cezar
 npm ci
 npm run dev
 ```
 
-Тегированные релизы форка должны содержать upstream SHA, changelog и notices —
+Релизы форка с тегом должны содержать SHA исходной версии, список изменений и уведомления —
 [docs/fork-release.md](docs/fork-release.md).
 
 ## Основано на Cezar
 
-Этот проект — независимый модифицированный форк [Cezar](https://github.com/open-mercato/cezar) авторства Patryk Lewczuk. Это не официальный выпуск upstream-проекта.
+Этот проект — независимый форк [Cezar](https://github.com/open-mercato/cezar) авторства Patryk Lewczuk. Это модифицированная версия, а не официальный выпуск исходного проекта.
 
-Upstream остаётся под MIT. Исходное copyright-уведомление и полный текст лицензии сохранены в [LICENSE](LICENSE). Атрибуция и объём изменений форка — в [NOTICE.md](NOTICE.md). Текущие отличия перечислены в [CHANGELOG.fork.md](CHANGELOG.fork.md); кратко:
+Исходный проект распространяется по лицензии MIT. Уведомление об авторских правах и полный текст лицензии сохранены в [LICENSE](LICENSE). Сведения об авторстве и изменениях форка приведены в [NOTICE.md](NOTICE.md), а список отличий — в [CHANGELOG.fork.md](CHANGELOG.fork.md):
 
-- Расширяет upstream в сторону intelligent routing, защищённого PR/review/merge в `dev` и human-gated production-релизов (см. [Что добавляет этот форк](#что-добавляет-этот-форк) и [routing roadmap](tasks/README.md)).
-- Зафиксированы происхождение, upstream baseline, inventory лицензий и поэтапный план реализации.
-- CI форка покрывает feature-ветку: lint workflow, inventory лицензий зависимостей и vulnerability audit.
-- Публикация npm-снимка upstream ограничена upstream-репозиторием.
+- Добавлены AI-роутинг, защищённый процесс PR и слияния в `dev`, а также подтверждение production-релизов человеком. Подробнее — в разделах [«Что добавляет этот форк»](#что-добавляет-этот-форк) и [«План разработки»](tasks/README.md).
+- Зафиксированы происхождение, исходная версия, список лицензий и поэтапный план реализации.
+- CI форка проверяет ветку разработки: проверяет сценарии CI, собирает список лицензий зависимостей и ищет уязвимости.
+- Публикация npm-сборок исходного проекта ограничена его собственным репозиторием.
 
-Форк поддерживается в [mzhernosek/cezar](https://github.com/mzhernosek/cezar). Запуск из исходников — в разделе [Участие](#участие). Baseline и sync с upstream — в [UPSTREAM.md](UPSTREAM.md).
+Форк поддерживается в [mzhernosek/cezar](https://github.com/mzhernosek/cezar). Запуск из исходного кода описан в разделе [«Участие»](#участие). Сведения об исходной версии и синхронизации с ней — в [UPSTREAM.md](UPSTREAM.md).
+
+Порядок ведения версий и выпуска форка описан в [docs/versioning.md](docs/versioning.md).
 
 ## Лицензия
 
 **MIT** © Patryk Lewczuk. Полный текст в [LICENSE](LICENSE).
-См. [NOTICE.md](NOTICE.md) об атрибуции и [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) об inventory сторонних лицензий.
+Сведения об авторстве — в [NOTICE.md](NOTICE.md), список сторонних лицензий — в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-Установщики Windows покрыты [политикой code signing](docs/code-signing-policy.md).
+Для установщиков Windows действует [политика подписи кода](docs/code-signing-policy.md).
 
 ## Jira и Linear
 
-Подключите issue tracker проекта в Settings, чтобы просматривать issues, запускать workflows и настраивать event-автоматизации. См. [setup, permissions and recovery](docs/issue-trackers.md).
+Подключите трекер проекта в настройках, чтобы просматривать задачи, запускать сценарии и настраивать автоматизации по событиям. Подробнее — в [руководстве по настройке, разрешениям и восстановлению доступа](docs/issue-trackers.md).

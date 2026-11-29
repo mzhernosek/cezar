@@ -11,10 +11,12 @@ yourself. It's idempotent and resumable, and it ends with a real
 **authenticated end-to-end check** — so "complete" means the cockpit actually
 works behind its login.
 
+Run the examples below from a built checkout of this fork. The upstream `npx cezar-run` package does not include this fork's changes. See [local development](../reference.md#local-development) to install the fork as a command.
+
 ```bash
-npx cezar-run server-install   --platform <id>   # install
-npx cezar-run server-deploy    --platform <id>   # redeploy a new version (reload the service)
-npx cezar-run server-uninstall --platform <id>   # reverse it
+node packages/cezar/dist/index.js server-install   --platform <id>   # install
+node packages/cezar/dist/index.js server-deploy    --platform <id>   # redeploy a new version (reload the service)
+node packages/cezar/dist/index.js server-uninstall --platform <id>   # reverse it
 ```
 
 ## Available providers
@@ -75,14 +77,12 @@ already gives them separate ports, nginx sites and logins.
 
 ## Redeploying a new version
 
-`npx cezar-run server-deploy --platform <id>` is the standardized, per-strategy way to
+`node packages/cezar/dist/index.js server-deploy --platform <id>` is the standardized, per-strategy way to
 roll out a new cezar: it restarts the service and re-verifies. See each guide's
-**Updating / redeploying** section for the checkout-vs-npx details.
+**Updating / redeploying** section.
 
-To test an unreleased build on a server, pin a preview version
-(see [Preview builds](../publishing.md)) — for example roll a box to a PR's
-exact snapshot with `npx cezar-run@<version> server-deploy --platform <id>`,
-or track a branch with `npx cezar-run@develop server-deploy --platform <id>`.
+To test a particular revision, check it out on the server and run `npm ci` and
+`npm run build` before redeploying. Published upstream preview packages do not include fork changes.
 
 ---
 

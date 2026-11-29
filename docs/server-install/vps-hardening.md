@@ -14,7 +14,7 @@ wipe → restore → upgrade checklist for each LTS).
 
 ## Hardening checklist
 
-Run after `npx cezar-run server-install --platform ubuntu-vps` (or
+Run after `node packages/cezar/dist/index.js server-install --platform ubuntu-vps` (or
 `--external-proxy`) completes.
 
 | Id | Check | How to verify |
@@ -100,10 +100,9 @@ version bump.
 ```bash
 # From a checkout on the box:
 git pull && npm ci && npm run build
-npx cezar-run server-deploy --platform ubuntu-vps
+node packages/cezar/dist/index.js server-deploy --platform ubuntu-vps
 
-# Or pin a published / preview build:
-npx cezar-run@<version> server-deploy --platform ubuntu-vps
+# For a particular revision, check it out before building and redeploying.
 ```
 
 `server-deploy` restarts the systemd unit, waits for loopback health, and
@@ -124,7 +123,7 @@ If the **unit file** itself changed (installer upgrade), use
    cloud SG) or rotate htpasswd; set `CEZ_AUTOMATIONS=0` while investigating.
 3. **Patch dependencies** — on a checkout run `npm audit --audit-level=high`
    (same gate as fork CI / FORK-005); apply compatible lockfile updates.
-4. **Upgrade the host** — `server-deploy` (or `npx cezar-run@<patched> …`) so
+4. **Upgrade the host** — `server-deploy` (or `node packages/cezar/dist/index.js server-deploy …`) so
    the running unit picks up the fix.
 5. **Verify** — loopback `/api/v1/health`, anonymous HTTPS → `401`,
    authenticated session works; optional `CEZ_DRY_RUN=1` task.

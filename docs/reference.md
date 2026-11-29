@@ -1,5 +1,7 @@
 # cezar reference
 
+> This reference describes the fork at [mzhernosek/cezar](https://github.com/mzhernosek/cezar). Commands using `npx cezar-run` refer to the upstream npm package and do not include fork changes. To run this fork, use the [local development setup](#local-development).
+
 Everything the [README](../README.md) leaves out: the full configuration, every environment variable, agent backends, remote access, multiple projects and local development.
 
 - [Core concepts](#core-concepts)
@@ -1152,7 +1154,7 @@ npx cezar-run@nightly      # everything merged as of last night
 **Come build this with us.** cezar is shaped by the people who run it on real
 repos: if you try a nightly and something feels wrong — a workflow that stalls, a
 diff that reads badly, a runner that should exist — [open an
-issue](https://github.com/open-mercato/cezar/issues) and tell us. That feedback,
+issue](https://github.com/mzhernosek/cezar/issues) and tell us. That feedback,
 early, is worth more than a bug report six weeks after a release, and it is how
 most of the features here got their final shape.
 
@@ -1195,7 +1197,7 @@ as in [Quick start](../README.md#quick-start)).
 **2. Clone & install**
 
 ```bash
-git clone https://github.com/open-mercato/cezar.git
+git clone --branch develop https://github.com/mzhernosek/cezar.git
 cd cezar
 npm install
 ```

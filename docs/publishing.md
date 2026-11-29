@@ -1,5 +1,7 @@
 # Publishing — stable releases and npm previews
 
+> This page documents the upstream npm publishing process. The fork is maintained at [mzhernosek/cezar](https://github.com/mzhernosek/cezar); upstream npm packages and previews do not contain the fork's changes. See [fork release instructions](fork-release.md) for this repository.
+
 How cezar reaches npm. Two paths, deliberately separate
 (spec: `.ai/specs/2026-07-18-npm-preview-publish.md`, issue #482):
 

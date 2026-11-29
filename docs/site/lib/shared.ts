@@ -7,9 +7,9 @@ export const docsContentRoute = '/llms.mdx/docs';
 export const contentDir = 'docs/site/content/docs';
 
 export const gitConfig = {
-  user: 'open-mercato',
+  user: 'mzhernosek',
   repo: 'cezar',
-  branch: 'main',
+  branch: 'develop',
 };
 
 const getContentUrl = createGetUrl(docsContentRoute);

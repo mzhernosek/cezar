@@ -10,7 +10,7 @@
   <a href="https://www.youtube.com/watch?v=nNLJm9gArnE">示範</a>&nbsp;·
   <a href="#快速開始">快速開始</a>&nbsp;·
   <a href="docs/reference.md">文件</a>&nbsp;·
-  <a href="https://github.com/open-mercato/cezar/issues">問題回報</a>
+  <a href="https://github.com/mzhernosek/cezar/issues">問題回報</a>
 </p>
 
 <p align="center">
@@ -28,21 +28,15 @@
 > 本文譯自 README.md @ 33aee0ee；如有出入，以英文版為準。
 
 <p align="center">
-  <a href="https://cezar.run/">
-    <img alt="官網：cezar.run" src="https://img.shields.io/badge/website-cezar.run-9655FD" /></a>
+  <a href="https://github.com/mzhernosek/cezar">
+    <img alt="GitHub: mzhernosek/cezar" src="https://img.shields.io/badge/GitHub-mzhernosek%2Fcezar-181717?logo=github" /></a>
   <a href="LICENSE">
     <img alt="MIT 授權條款" src="https://img.shields.io/badge/license-MIT-blue.svg" /></a>
-  <a href="https://www.npmjs.com/package/@open-mercato/cezar">
-    <img alt="npm 版本" src="https://img.shields.io/npm/v/@open-mercato/cezar" /></a>
   <img alt="Node 20+" src="https://img.shields.io/badge/node-20%2B-339933" />
-  <a href="https://github.com/open-mercato/cezar/pulls">
+  <a href="https://github.com/mzhernosek/cezar/pulls">
     <img alt="歡迎提交 PR！" src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat" /></a>
 </p>
 
-<p align="center">
-  <a href="https://openmercatocloud.com/247agentic-cear" target="_blank" rel="noopener">
-    <img src="docs/screenshots/cloud-banner.svg" alt="在雲端沙箱上使用 cezar，全天候 24/7 不間斷編碼。免費開始。" width="720" /></a>
-</p>
 
 <div align="center">
   <a href="https://www.youtube.com/watch?v=nNLJm9gArnE" target="_blank" rel="noopener">
@@ -104,41 +98,30 @@
 
 ## 快速開始
 
-你需要 **Node 20+**，以及至少一個已登入的 agent CLI：
-[Claude Code](https://github.com/anthropics/claude-code)、[Codex](https://github.com/openai/codex)、
-[OpenCode](https://opencode.ai) 或 [pi](https://github.com/badlogic/pi-mono)。
-`git` 與 `gh` 是選用的。
+需要 Node 20+、Git 和至少一個已登入的[支援代理](docs/reference.md#coding-agent-backends)。從原始碼建置並執行本衍生專案：
 
 ```bash
-cd your-repo
-npx cezar-run
+git clone --branch develop https://github.com/mzhernosek/cezar.git
+cd cezar
+npm ci
+npm run build
+node packages/cezar/dist/index.js
 ```
 
-這會在 `http://localhost:4321` 開啟座艙。輸入任務、選擇工作流程，然後按下 **Start**。
+在 `http://localhost:4321` 開啟介面並新增專案。可使用 `CEZ_DRY_RUN=1 node packages/cezar/dist/index.js` 體驗測試代理，無須登入。上游的 `npx cezar-run` 套件不包含本衍生專案的修改。
 
-```bash
-npx cezar-run run "add a --json flag to the export command"   # headless, no browser
-npx cezar-run init                                            # scaffold .ai/cezar/
-npx cezar-run@nightly                                         # try tonight's build
-```
-
-> 只是想先逛逛嗎？執行 `CEZ_DRY_RUN=1 npx cezar-run`。它會使用內建的 mock agent，不需要登入。
-
-### 在伺服器上執行
-
-```bash
-npx cezar-run server-install --platform ubuntu-vps
-```
-
-這會設定好 HTTPS、登入機制與系統服務，讓你從任何地方開啟座艙，包括手機。
-我們準備了 [Ubuntu VPS](docs/server-install/ubuntu-vps.md) 與 [macOS + ngrok](docs/server-install/macosx-ngrok.md) 兩份指南。
+伺服器安裝請參閱 [Ubuntu VPS](docs/server-install/ubuntu-vps.md) 和 [macOS + ngrok](docs/server-install/macosx-ngrok.md)。
 
 ## 運作方式
 
 1. **你描述任務。** 直接輸入、附加檔案，或從 GitHub issue 開始。
-2. **cezar 執行工作流程**（agent 步驟加上 shell 檢查），在全新的 git worktree 中使用你自己的 agent CLI 完成。
-3. **座艙會即時串流每一個步驟。** 如果檢查失敗，代理會看到錯誤並重試。
+2. **cezar 執行工作流程**（agent 步驟加上 shell 檢查），使用你自己的 agent CLI 在 git worktree 或目前目錄中執行。
+3. **座艙會即時串流每一個步驟。** 工作流程可重試失敗的檢查並將錯誤傳給代理。
 4. **你檢查結果。** 閱讀 diff、回傳修改意見，或開啟一個 draft PR。
+
+### AI 路由
+
+本衍生專案可使用 LLM 根據任務、策略以及目前可用的代理和已發現的模型選擇執行者。在 **Settings → Routing** 中選擇路由代理及其模型，然後為任務選擇 **Auto**，或在設定中啟用自動路由；未啟用時使用手動選擇。路由和選用的預覽各需一次模型呼叫，可能產生 token 費用。模型清單無法取得時，可使用代理的預設模型；路由失敗時任務會回報錯誤。更多說明請參閱[英文文件](README.md#ai-routing)。
 
 工作流程是 `.ai/cezar/workflows/` 中的小型 YAML 檔案：
 
@@ -168,11 +151,11 @@ steps:
 
 ## 貢獻指南
 
-- 發現 bug 或少了什麼功能？[開啟 issue](https://github.com/open-mercato/cezar/issues)。
+- 發現 bug 或少了什麼功能？[開啟 issue](https://github.com/mzhernosek/cezar/issues)。
 - 想貢獻一份心力？歡迎提交 PR。可以先參考[本機開發](docs/reference.md#local-development)：
 
 ```bash
-git clone https://github.com/open-mercato/cezar.git && cd cezar
+git clone --branch develop https://github.com/mzhernosek/cezar.git && cd cezar
 npm install
 npm run dev
 ```

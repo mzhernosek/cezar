@@ -38,16 +38,10 @@ command is verified before the installer moves on.
 
 ## Install
 
-From a published release:
+From a git checkout of this fork on the box:
 
 ```bash
-npx cezar-run server-install --platform ubuntu-vps
-```
-
-Or from a git checkout on the box:
-
-```bash
-git clone https://github.com/open-mercato/cezar && cd cezar
+git clone --branch develop https://github.com/mzhernosek/cezar.git && cd cezar
 npm install && npm run build
 node packages/cezar/dist/index.js server-install --platform ubuntu-vps
 ```
@@ -90,7 +84,7 @@ a hand-rolled nginx, Caddy — installing cezar's nginx would fight it for those
 ports. Use `--external-proxy`:
 
 ```bash
-npx cezar-run server-install --platform ubuntu-vps \
+node packages/cezar/dist/index.js server-install --platform ubuntu-vps \
   --external-proxy --domain cezar.example.com --bind-host 172.17.0.1
 ```
 
@@ -160,7 +154,7 @@ Once a new cezar is available (a fresh local build, or a newly published
 release), reload the running service with one standardized command:
 
 ```bash
-npx cezar-run server-deploy --platform ubuntu-vps
+node packages/cezar/dist/index.js server-deploy --platform ubuntu-vps
 #   from a checkout:  node packages/cezar/dist/index.js server-deploy --platform ubuntu-vps
 #   npm script:       npm run server-deploy -- --platform ubuntu-vps
 ```
@@ -170,8 +164,8 @@ answer, and re-runs the same authenticated end-to-end check as install — so a
 green deploy means the cockpit is actually serving the new version.
 
 - **From a checkout** the service runs `<node> <repo>/packages/cezar/dist/index.js` — so build
-  first, then deploy: `git pull && npm run build && npx cezar-run server-deploy --platform ubuntu-vps`.
-- **Via npx** the service runs `npx --yes cezar-cli` (the original alias of the
+  first, then deploy: `git pull && npm run build && node packages/cezar/dist/index.js server-deploy --platform ubuntu-vps`.
+- **Existing upstream npx installations only:** the service runs `npx --yes cezar-cli` (the original alias of the
   same package, whichever alias launched the installer). npx caches the resolved
   package under `~/.npm/_npx` and reuses it on restart, so `server-deploy` first
   **clears that cached `cezar-cli` build** and then restarts — the next launch
@@ -204,10 +198,10 @@ header. Pass `--domain` to select or create an instance:
 
 ```bash
 # first cockpit — the default instance (loopback :4321, ~/.cezar/server.json)
-npx cezar-run server-install --platform ubuntu-vps
+node packages/cezar/dist/index.js server-install --platform ubuntu-vps
 
 # a SECOND, fully independent cockpit for another domain
-npx cezar-run server-install --platform ubuntu-vps --domain shop.example.com
+node packages/cezar/dist/index.js server-install --platform ubuntu-vps --domain shop.example.com
 ```
 
 Because instances are **keyed by domain**, running `server-install` again with a
@@ -230,8 +224,8 @@ What differs per instance:
 - **Deploy / uninstall** — pass the same `--domain` to target that instance:
 
   ```bash
-  npx cezar-run server-deploy    --platform ubuntu-vps --domain shop.example.com
-  npx cezar-run server-uninstall --platform ubuntu-vps --domain shop.example.com
+  node packages/cezar/dist/index.js server-deploy    --platform ubuntu-vps --domain shop.example.com
+  node packages/cezar/dist/index.js server-uninstall --platform ubuntu-vps --domain shop.example.com
   ```
 
   A named-instance uninstall removes only that instance's owned artifacts and
