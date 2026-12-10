@@ -1,3 +1,4 @@
+import { createRepoEditorFile, loadRepoEditorFile, saveRepoEditorFile } from './repo-editor.ts';
 import { loadGithubAsset } from './forge/github-assets.ts';
 import { createWebhookRoutes } from './webhooks.ts';
 import { WebhookCoordinator } from '../webhooks/coordinator.ts';
@@ -263,6 +264,9 @@ import {
   startImpactSchema,
   setRunDraftInputSchema,
   repoFileQuerySchema,
+  repoEditorQuerySchema,
+  repoEditorCreateSchema,
+  repoEditorSaveSchema,
   type DeleteDraftResponse,
 } from '@open-mercato/cezar-contract';
 import { setFallbackProviderCheck, toPastedContent, type PastedContent, type RunManager } from '../workflows/run.ts';
@@ -7801,6 +7805,37 @@ export function createApp(deps: ServerDeps) {
         tooLarge: result.tooLarge,
         ...(result.content !== undefined ? { content: result.content } : {}),
       });
+    })
+
+    .get('/repo/editor', queryZodValidator(repoEditorQuerySchema), async (c) => {
+      if (!capabilities().localHandoff) return c.json({ error: 'Editor is available on the local cockpit' }, 409);
+      const info = await getRepoInfo(c.get('project').root);
+      if (!info) return c.json({ error: 'not a git repository' }, 409);
+      try {
+        return c.json(await loadRepoEditorFile(info.root, c.req.valid('query').path));
+      } catch (error) {
+        return c.json({ error: error instanceof Error ? error.message : 'Could not open file' }, 409);
+      }
+    })
+    .post('/repo/editor', jsonZodValidator(repoEditorCreateSchema), async (c) => {
+      if (!capabilities().localHandoff) return c.json({ error: 'Editor is available on the local cockpit' }, 409);
+      const info = await getRepoInfo(c.get('project').root);
+      if (!info) return c.json({ error: 'not a git repository' }, 409);
+      try {
+        return c.json(await createRepoEditorFile(info.root, c.req.valid('json').path));
+      } catch (error) {
+        return c.json({ error: error instanceof Error ? error.message : 'Could not create file' }, 409);
+      }
+    })
+    .put('/repo/editor', jsonZodValidator(repoEditorSaveSchema), async (c) => {
+      if (!capabilities().localHandoff) return c.json({ error: 'Editor is available on the local cockpit' }, 409);
+      const info = await getRepoInfo(c.get('project').root);
+      if (!info) return c.json({ error: 'not a git repository' }, 409);
+      try {
+        return c.json(await saveRepoEditorFile(info.root, c.req.valid('json')));
+      } catch (error) {
+        return c.json({ error: error instanceof Error ? error.message : 'Could not save file' }, 409);
+      }
     })
 
     .post('/repo/branch', jsonZodValidator(() => repoBranchSchema), async (c) => {

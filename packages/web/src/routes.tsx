@@ -70,6 +70,9 @@ const TaskWorkspaceRoute = lazyRoute('task-workspace', () =>
   import('./routes/task-workspace/task-workspace').then((m) => ({ default: m.TaskWorkspaceRoute })),
 )
 
+const EditorRoute = lazyRoute('editor', () =>
+  import('./routes/editor/editor').then((m) => ({ default: m.EditorRoute })),
+)
 /** Lazy because the repo view renders through the `<Diff>` facade and the Shiki singleton —
  *  the same heavy chunk the task git tabs ride; the home screen must not pay for it. */
 const RepoGitRoute = lazyRoute('repo-git', () =>
@@ -382,6 +385,7 @@ const PAGE_TITLE_ROUTES = [
   { pattern: '/manager/*', pageLabel: 'Manager' },
   { pattern: '/new', pageLabel: 'New task' },
   { pattern: '/compare/:groupId', pageLabel: 'Compare' },
+  { pattern: '/editor', pageLabel: 'Editor' },
   { pattern: '/git/*', pageLabel: 'Git' },
   { pattern: '/github/*', pageLabel: 'GitHub' },
   { pattern: '/tracker/*', pageLabel: 'Tracker' },
@@ -546,6 +550,12 @@ export const AppRoutes = memo(function AppRoutes() {
             </Suspense>
           }
         />
+
+        <Route path="editor" element={
+          <Suspense fallback={<ScreenLoading label="Loading editor…" />}>
+            <EditorRoute />
+          </Suspense>
+        } />
 
         {/* The repo view (R5 Step 1.7): each segment is a URL — /git (working-tree changes),
             /git/commits (+ /:sha for one commit's diff), /git/branches. */}

@@ -277,3 +277,23 @@ export const reclaimWorktreesResponseSchema = z.object({
   reclaimed: z.array(z.string()),
 });
 export type ReclaimWorktreesResponse = z.infer<typeof reclaimWorktreesResponseSchema>;
+
+export const repoEditorMaxBytes = 512_000;
+const repoEditorPath = z.string().min(1).max(4096);
+const repoEditorRevision = z.string().regex(/^[a-f0-9]{64}$/);
+
+export const repoEditorQuerySchema = z.object({ path: repoEditorPath });
+export const repoEditorCreateSchema = repoEditorQuerySchema;
+export const repoEditorFileSchema = z.object({
+  content: z.string(),
+  revision: repoEditorRevision,
+});
+export const repoEditorSaveSchema = repoEditorFileSchema.extend({
+  path: repoEditorPath,
+  content: z.string().max(repoEditorMaxBytes).refine((value) => !value.includes('\0')),
+});
+export const repoEditorSavedSchema = z.object({ revision: repoEditorRevision });
+
+export type RepoEditorFile = z.infer<typeof repoEditorFileSchema>;
+export type RepoEditorSave = z.infer<typeof repoEditorSaveSchema>;
+export type RepoEditorSaved = z.infer<typeof repoEditorSavedSchema>;

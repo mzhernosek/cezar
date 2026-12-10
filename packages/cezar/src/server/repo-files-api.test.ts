@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { repoFileQuerySchema, repoTreeSchema, type RepoTree } from '@open-mercato/cezar-contract';
+import { repoEditorFileSchema, repoFileQuerySchema, repoTreeSchema, type RepoTree } from '@open-mercato/cezar-contract';
 import { RunStore } from '../runs/store.ts';
 import type { RunManager } from '../workflows/run.ts';
 import { listRepoPaths, repoIndexContains } from './git-changes.ts';
@@ -214,6 +214,47 @@ describe('repo file-browser routes', () => {
 
   const file = (query: string) => apiRequest(app, `/api/v1/repo/files?${query}`);
   const errorOf = async (res: Response) => ((await res.json()) as { error: string }).error;
+
+  it('creates and saves editor files against the revision read from disk', async () => {
+    const endpoint = '/api/v1/p/default/repo/editor';
+    const send = (method: string, body: unknown) => apiRequest(app, endpoint, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const path = 'src/new.ts';
+    const created = await send('POST', { path });
+    expect(created.status).toBe(200);
+    const { revision } = repoEditorFileSchema.parse(await created.json());
+    const changes = { path, revision, content: 'export const value = 2\r\n' };
+    const [first, second] = await Promise.all([
+      send('PUT', changes),
+      send('PUT', { ...changes, content: 'export const value = 3\r\n' }),
+    ]);
+    expect([first.status, second.status].sort()).toEqual([200, 409]);
+    const content = readFileSync(join(repoRoot, path), 'utf8');
+    expect(content).toBe(first.ok ? changes.content : 'export const value = 3\r\n');
+    expect((await send('POST', { path })).status).toBe(409);
+    expect((await send('PUT', changes)).status).toBe(409);
+    const current = await apiRequest(app, `${endpoint}?path=${path}`);
+    expect(repoEditorFileSchema.parse(await current.json()).content).toBe(content);
+  });
+
+  it('refuses ignored files, symlinks, Git internals and binary content in the editor', async () => {
+    symlinkSync(join(repoRoot, 'readme.md'), join(repoRoot, 'alias.md'));
+    const endpoint = '/api/v1/p/default/repo/editor';
+    for (const path of ['secret.env', 'alias.md', 'logo.png', '.git/config', '../outside']) {
+      const response = await apiRequest(app, `${endpoint}?path=${encodeURIComponent(path)}`);
+      expect(response.status, path).toBe(409);
+    }
+    const ignored = await apiRequest(app, endpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: 'node_modules/new.js' }),
+    });
+    expect(ignored.status).toBe(409);
+    expect(await errorOf(ignored)).toBe('Git ignores this path');
+  });
 
   // ---- GET /runs/:id/tree — the ⌘P palette's `#` file search (spec 2026-10-17-task-palette) ----
 

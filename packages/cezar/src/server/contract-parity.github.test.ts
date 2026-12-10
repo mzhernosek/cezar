@@ -17,6 +17,8 @@ import type {
   reclaimWorktreesResponseSchema,
   repoBranchResponseSchema,
   repoCommitPayloadSchema,
+  repoEditorFileSchema,
+  repoEditorSavedSchema,
   repoResponseSchema,
   repoTreeSchema,
   worktreeEntrySchema,
@@ -107,6 +109,11 @@ describe('src/contract github + repo schemas match the routes exactly', () => {
     ArrayBuffer
   >;
 
+  type RepoEditor = (typeof client.api.v1.p)[':projectId']['repo']['editor'];
+  type OpenEditor200 = InferResponseType<RepoEditor['$get'], 200>;
+  type CreateEditor200 = InferResponseType<RepoEditor['$post'], 200>;
+  type SaveEditor200 = InferResponseType<RepoEditor['$put'], 200>;
+
   type Worktrees200 = InferResponseType<typeof client.api.v1.worktrees.$get, 200>;
   type ReclaimWorktrees200 = InferResponseType<typeof client.api.v1.worktrees.reclaim.$post, 200>;
 
@@ -135,6 +142,9 @@ describe('src/contract github + repo schemas match the routes exactly', () => {
      * cockpit would narrow a `dir` case this route never sends.
      */
     Assert<Exact<Extract<z.infer<typeof worktreeEntrySchema>, { type: 'file' }>, RepoFiles200>>,
+    Assert<Exact<z.infer<typeof repoEditorFileSchema>, OpenEditor200>>,
+    Assert<Exact<z.infer<typeof repoEditorFileSchema>, CreateEditor200>>,
+    Assert<Exact<z.infer<typeof repoEditorSavedSchema>, SaveEditor200>>,
     Assert<Exact<z.infer<typeof worktreesResponseSchema>, Worktrees200>>,
     Assert<Exact<z.infer<typeof reclaimWorktreesResponseSchema>, ReclaimWorktrees200>>,
   ];

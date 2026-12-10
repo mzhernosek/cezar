@@ -174,6 +174,9 @@ import type {
   RunHistoryPage,
   RepoResponse,
   RepoTree,
+  RepoEditorFile,
+  RepoEditorSave,
+  RepoEditorSaved,
   Runner,
   ModelDiscoveryRunner,
   RunnerModelCatalogResponse,
@@ -984,6 +987,24 @@ export async function getRepoFile(path: string, opts?: ReadOptions): Promise<Wor
     ),
     '/repo/files',
   )
+}
+
+export async function getRepoEditorFile(projectId: string, path: string, opts?: ReadOptions): Promise<RepoEditorFile> {
+  return unwrap(await cez.api.v1.p[':projectId'].repo.editor.$get(
+    { param: { projectId }, query: { path } }, init(opts),
+  ), '/repo/editor')
+}
+
+export async function createRepoEditorFile(projectId: string, path: string): Promise<RepoEditorFile> {
+  return unwrap(await cez.api.v1.p[':projectId'].repo.editor.$post(
+    { param: { projectId }, json: { path } }, init(),
+  ), '/repo/editor')
+}
+
+export async function saveRepoEditorFile(projectId: string, input: RepoEditorSave): Promise<RepoEditorSaved> {
+  return unwrap(await cez.api.v1.p[':projectId'].repo.editor.$put(
+    { param: { projectId }, json: input }, init(),
+  ), '/repo/editor')
 }
 
 /** The same-origin URL an `<img>` loads a repository image's bytes from — `runFileRawUrl`'s

@@ -170,7 +170,7 @@ function flatten(dir: PathTreeDir<RepoFileLeaf>, open: ReadonlySet<string>, leve
   return rows
 }
 
-function RepoFileBrowser({
+export function RepoFileBrowser({
   paths,
   selected,
   onSelect,

@@ -1,0 +1,25 @@
+.cez-code-editor .CodeMirror {
+  height: 100%;
+  color: var(--foreground);
+  background: var(--background);
+  font: 13px/1.65 var(--font-mono, monospace);
+}
+
+.cez-code-editor .CodeMirror-gutters,
+.cez-code-editor .CodeMirror-dialog {
+  color: var(--foreground);
+  background: var(--muted);
+  border-color: var(--border);
+}
+
+.cez-code-editor .CodeMirror-linenumber { color: var(--muted-foreground); }
+.cez-code-editor .CodeMirror-cursor { border-color: var(--foreground); }
+.cez-code-editor .CodeMirror-selected,
+.cez-code-editor .CodeMirror-focused .CodeMirror-selected { background: color-mix(in oklch, var(--primary) 23%, var(--background)); }
+.cez-code-editor .CodeMirror-matchingbracket { text-decoration: underline; }
+.cez-code-editor .cm-comment { color: var(--muted-foreground); }
+.cez-code-editor .cm-keyword, .cez-code-editor .cm-atom { color: light-dark(#7d2993, #d6a5ff); }
+.cez-code-editor .cm-string, .cez-code-editor .cm-string-2 { color: light-dark(#23603d, #a5db9a); }
+.cez-code-editor .cm-number, .cez-code-editor .cm-attribute { color: light-dark(#9a4716, #ffbd85); }
+.cez-code-editor .cm-def, .cez-code-editor .cm-tag, .cez-code-editor .cm-builtin,
+.cez-code-editor .cm-property, .cez-code-editor .cm-variable-2 { color: light-dark(#165d9f, #a2ccff); }

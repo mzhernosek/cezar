@@ -1,5 +1,6 @@
 import {
   CircleDotIcon,
+  SquareCodeIcon,
   GitBranchIcon,
   InboxIcon,
   LayersIcon,
@@ -55,6 +56,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/', label: 'Now', icon: CircleDotIcon, match: ['/'], badge: 'needs-you' },
   { to: '/tasks', label: 'Tasks', icon: ListChecksIcon, match: ['/tasks', '/compare'], badge: 'tasks-unread' },
   { to: '/inbox', label: 'Inbox', icon: InboxIcon, match: ['/inbox'], badge: 'inbox-count', inbox: true, group: 'workspace' },
+  { to: '/editor', label: 'Editor', icon: SquareCodeIcon, match: ['/editor'] },
   { to: '/git', label: 'Git', icon: GitBranchIcon, match: ['/git'] },
   { to: '/github', label: 'GitHub', icon: GithubIcon, match: ['/github'], forge: true },
   { to: '/tracker', label: 'Tracker', icon: TicketIcon, match: ['/tracker'], tracker: true },
