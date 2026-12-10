@@ -38,8 +38,8 @@ function run(id: string, status: RunRecord['status']): RunRecord {
     steps: [],
   }
 }
-const AVAILABLE: StarCountPayload = { available: true, count: 1234, url: 'https://github.com/open-mercato/cezar' }
-const UNAVAILABLE: StarCountPayload = { available: false, url: 'https://github.com/open-mercato/cezar' }
+const AVAILABLE: StarCountPayload = { available: true, count: 1234, url: 'https://github.com/mzhernosek/cezar' }
+const UNAVAILABLE: StarCountPayload = { available: false, url: 'https://github.com/mzhernosek/cezar' }
 /** Two finished runs and one about to finish: the third success is the qualifying moment. */
 const SEED = [run('a', 'done'), run('b', 'review'), run('c', 'running')]
 const THIRD_DONE = [run('a', 'done'), run('b', 'review'), run('c', 'done')]
@@ -112,7 +112,7 @@ describe('StarPromo', () => {
     expect(screen.getByRole('heading', { name: 'Is cezar pulling its weight?' })).toBeTruthy()
     expect(screen.getByText(/1\.2k stars on GitHub/)).toBeTruthy()
     expect(screen.getByRole('link', { name: /Star cezar on GitHub/ }).getAttribute('href')).toBe(
-      'https://github.com/open-mercato/cezar',
+      'https://github.com/mzhernosek/cezar',
     )
     expect(record()).toMatchObject({ asks: 1 })
   })

@@ -5,6 +5,7 @@ import { useCallback, useRef, useState, useSyncExternalStore, type FormEvent } f
 import type { Editor } from 'codemirror'
 
 import { useHealth, useRepoTree } from '@/api/queries'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { useActiveProjectId } from '@/lib/project-router'
 import { cn } from '@/lib/utils'
@@ -31,6 +32,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
   const [newPath, setNewPath] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState('')
+  const [discarding, setDiscarding] = useState<{ path: string; action: 'close' | 'reload' } | null>(null)
   const tab = tabs.find((item) => item.path === active)
 
   const save = useCallback(() => {
@@ -63,8 +65,9 @@ function ProjectEditor({ projectId }: { projectId: string }) {
   }
 
   function reload() {
-    if (!tab || (tab.dirty && !window.confirm(`Discard unsaved changes in ${tab.path} and reload from disk?`))) return
-    void workspace.reload(tab.path)
+    if (!tab) return
+    if (tab.dirty) setDiscarding({ path: tab.path, action: 'reload' })
+    else void workspace.reload(tab.path)
   }
 
   function runCommand(command: string) {
@@ -147,7 +150,8 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                 {item.dirty && <span aria-label="Unsaved changes" className="size-1.5 rounded-full bg-primary" />}
                 <Button size="icon-xs" variant="ghost" aria-label={`Close ${item.path}`}
                   disabled={!!item.busy} onClick={() => {
-                    if (!item.dirty || window.confirm(`Discard unsaved changes in ${item.path}?`)) workspace.close(item.path)
+                    if (item.dirty) setDiscarding({ path: item.path, action: 'close' })
+                    else workspace.close(item.path)
                   }}><XIcon /></Button>
               </div>
             ))}
@@ -167,6 +171,24 @@ function ProjectEditor({ projectId }: { projectId: string }) {
           </footer>
         </div>
       </div>
+      <AlertDialog open={discarding !== null} onOpenChange={(open) => { if (!open) setDiscarding(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Unsaved changes in {discarding?.path} will be lost{discarding?.action === 'reload' ? ' when reloading from disk' : ''}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => {
+              if (discarding?.action === 'reload') void workspace.reload(discarding.path)
+              else if (discarding) workspace.close(discarding.path)
+              setDiscarding(null)
+            }}>Discard changes</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   )
 }

@@ -102,6 +102,11 @@ describe('fork CI', () => {
     expect(checks).toMatch(/dependency-licenses\.tsv/);
   });
 
+  it('keeps npm release publication in the upstream repository', () => {
+    const publish = load('.github/workflows/release-publish.yml').jobs.publish;
+    expect(publish.if).toBe("github.repository == 'open-mercato/cezar' && startsWith(github.ref, 'refs/tags/v')");
+  });
+
   it('keeps npm preview mutations in the upstream repository', () => {
     const snapshot = load('.github/workflows/ci.yml').jobs['publish-snapshot'];
     const cleanup = load('.github/workflows/npm-preview-cleanup.yml').jobs['drop-dist-tag'];

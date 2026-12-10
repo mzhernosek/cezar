@@ -11,6 +11,12 @@ versions and their internal dependency ranges. Package names still use their
 existing `@open-mercato` identifiers for compatibility; this tag does not
 publish or claim an npm package. Run this fork from the [source checkout](../README.md#quick-start).
 
+## Current release
+
+**0.20.0-fork.2** (`v0.20.0-fork.2`, 2026-12-10) adds the project CLI and
+Editor, account usage and routing updates, and corrected fork links. See
+[the fork changelog](../CHANGELOG.fork.md#0200-fork2--2026-12-10) for details.
+
 ## Ongoing changes
 
 - Start feature and fix branches from `develop`, and merge reviewed changes back

@@ -79,6 +79,15 @@ This fork adds AI routing and optional development workflows to upstream Cezar. 
 - 🚀&nbsp;**Human-controlled releases** — staging can deploy from `dev`; production needs an explicit approval of a concrete commit SHA by a trusted CI/CD path. Agents never hold production deploy credentials.
 - 📉&nbsp;**Honest quotas** — reported usage, observed exhaustion and estimates stay labeled; unknown remains unknown. No paid overage unless you turn it on.
 
+### Project CLI and editor
+
+Select a project in the cockpit sidebar, then open **Cli** or **Editor**.
+
+- **Cli** opens an interactive terminal in the project directory, independently of any task. Click **New terminal** to start a session, choose an available shell, and switch between terminal tabs. Closing a running terminal asks for confirmation and stops its commands.
+- **Editor** lets you browse project files, create files and edit multiple files in tabs. It includes syntax highlighting, search and replace, and code folding. Use **Save** or **Ctrl/⌘+S** to write changes to disk. If a file changed on disk since you opened it, saving is refused; reload it before saving again. Editing supports UTF-8 text files up to 512 KB; symbolic links are refused.
+
+These tools operate on the selected project's checkout. Changes saved in Editor appear in the project's Git diff.
+
 ## Screenshots
 
 **Parallel tasks** — Run and queue multiple tasks, with git worktrees for isolation.

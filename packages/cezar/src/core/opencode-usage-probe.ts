@@ -61,12 +61,12 @@ export function opencodeStats(raw: unknown[]): Map<string, ProviderAccountUsage>
 
 export const probeOpencodeUsage = usageProbeCache(async (configDir: string): Promise<AgentAccountUsageResponse> => {
   if (process.env.CEZ_DRY_RUN === '1') return { observedAt: null, windows: [], providers: [] };
-  const dataDir = join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'opencode');
+  const opencodeDataDir = join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'opencode');
   const located = await defaultRunProviderCommand(resolveOpencodeExecutable(), ['debug', 'paths', 'db'], 5_000);
   const discovered = located.exitCode === 0 ? located.stdout.trim() : '';
   const configured = process.env.OPENCODE_DB;
   const database = discovered && isAbsolute(discovered) && !discovered.includes('\n')
-    ? discovered : configured ? (isAbsolute(configured) ? configured : resolve(dataDir, configured)) : join(dataDir, 'opencode.db');
+    ? discovered : configured ? (isAbsolute(configured) ? configured : resolve(opencodeDataDir, configured)) : join(opencodeDataDir, 'opencode.db');
   const providers = new Map<string, ProviderAccountUsage>();
   const secrets = new Map<string, z.infer<typeof credential>>();
   let statsUnavailable = false;
@@ -88,7 +88,7 @@ export const probeOpencodeUsage = usageProbeCache(async (configDir: string): Pro
   } catch { statsUnavailable = true; }
   // Legacy OpenCode stores credentials in auth.json instead of SQLite.
   try {
-    const auth = z.record(z.string(), credential).parse(JSON.parse(await readFile(join(dataDir, 'auth.json'), 'utf8')));
+    const auth = z.record(z.string(), credential).parse(JSON.parse(await readFile(join(opencodeDataDir, 'auth.json'), 'utf8')));
     for (const [id, value] of Object.entries(auth)) if (!secrets.has(id)) secrets.set(id, value);
   } catch { /* absent on v2 */ }
   try {

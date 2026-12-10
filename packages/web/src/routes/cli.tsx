@@ -4,6 +4,8 @@ import { useMemo, useState } from 'react'
 import type { TerminalSession, TerminalState } from '@open-mercato/cezar-api-client'
 
 import { ApiError, projectTerminalClient } from '@/api/client'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { useActiveProjectRoot } from '@/routes/settings/project-location'
 import { useActiveProjectId } from '@/lib/project-router'
@@ -28,6 +30,7 @@ function ProjectCli({ projectId }: { projectId: string }) {
   })
   const [selectedId, setSelectedId] = useState<string>()
   const [shell, setShell] = useState('')
+  const [closing, setClosing] = useState<TerminalSession | null>(null)
   const [ioError, setIoError] = useState<string>()
   const sessions = terminal.data?.sessions ?? []
   const selected = sessions.find(({ id }) => id === selectedId) ?? sessions[0]
@@ -62,8 +65,8 @@ function ProjectCli({ projectId }: { projectId: string }) {
   })
 
   function stop(session: TerminalSession) {
-    if (session.exitCode === null && !window.confirm('Close this terminal and stop its running commands?')) return
-    close.mutate(session)
+    if (session.exitCode === null) setClosing(session)
+    else close.mutate(session)
   }
 
   return (
@@ -75,11 +78,13 @@ function ProjectCli({ projectId }: { projectId: string }) {
           {selected?.cwd ?? root}
         </span>
         {shells.length > 1 && (
-          <select aria-label="Shell" value={shells.includes(shell) ? shell : ''} onChange={(event) => setShell(event.target.value)}
-            className="max-w-28 truncate rounded-md border bg-background px-2 py-1 text-xs">
-            <option value="">Default shell</option>
-            {shells.map((option) => <option key={option} value={option}>{option.split(/[\\/]/).at(-1)}</option>)}
-          </select>
+          <Select value={shells.includes(shell) ? shell : 'default'} onValueChange={(value) => setShell(value === 'default' ? '' : value)}>
+            <SelectTrigger aria-label="Shell" size="sm" className="max-w-28"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="default">Default shell</SelectItem>
+              {shells.map((option) => <SelectItem key={option} value={option}>{option.split(/[\\/]/).at(-1)}</SelectItem>)}
+            </SelectContent>
+          </Select>
         )}
         <Button size="sm" variant="outline" disabled={!terminal.data?.available || open.isPending}
           onClick={() => open.mutate()}><PlusIcon /> New terminal</Button>
@@ -149,6 +154,18 @@ function ProjectCli({ projectId }: { projectId: string }) {
           </div>
         )}
       </div>
+      <AlertDialog open={closing !== null} onOpenChange={(open) => { if (!open) setClosing(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Close this terminal?</AlertDialogTitle>
+            <AlertDialogDescription>This stops its running commands.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep terminal</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => { if (closing) close.mutate(closing); setClosing(null) }}>Close terminal</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   )
 }

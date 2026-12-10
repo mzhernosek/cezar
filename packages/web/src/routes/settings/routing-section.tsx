@@ -489,38 +489,31 @@ function RouterAgentFields({ scope, config, save, disabled }: {
   return (
     <>
       <FormRow htmlFor={`routing-${scope}-router`} label={t('routing.settings.router')} description={t('routing.settings.routerHint')}>
-        <select
-          id={`routing-${scope}-router`}
-          data-slot={`routing-${scope}-router`}
-          className="rounded-md border border-border bg-background px-2 py-1.5 text-label"
-          value={runner ?? ''}
-          disabled={disabled || health.isLoading}
-          onChange={(event) => {
-            const value = event.target.value as Runner | ''
+        <Select value={runner ?? 'default'} disabled={disabled || health.isLoading}
+          onValueChange={(value) => {
             const next = { ...(config ?? {}) }
-            if (value) next.router = { runner: value }
+            if (value !== 'default') next.router = { runner: value as Runner }
             else delete next.router
             save(next)
-          }}
-        >
-          <option value="">{t('routing.settings.routerDefault')}</option>
-          {runners.map((id) => <option key={id} value={id}>{AGENT_DESCRIPTORS.find((agent) => agent.id === id)?.label ?? id}</option>)}
-        </select>
+          }}>
+          <SelectTrigger id={`routing-${scope}-router`} data-slot={`routing-${scope}-router`}><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="default">{t('routing.settings.routerDefault')}</SelectItem>
+            {runners.map((id) => <SelectItem key={id} value={id}>{AGENT_DESCRIPTORS.find((agent) => agent.id === id)?.label ?? id}</SelectItem>)}
+          </SelectContent>
+        </Select>
       </FormRow>
       {runner ? (
         <FormRow htmlFor={`routing-${scope}-router-model`} label={t('routing.settings.routerModel')} description={t('routing.settings.routerModelHint')}>
-          <select
-            id={`routing-${scope}-router-model`}
-            data-slot={`routing-${scope}-router-model`}
-            className="max-w-72 rounded-md border border-border bg-background px-2 py-1.5 text-label"
-            value={model ?? ''}
-            disabled={disabled || models.isFetching}
-            onChange={(event) => save(layerPatch(config, { router: { runner, ...(event.target.value ? { model: event.target.value } : {}) } }))}
-          >
-            <option value="">{t('routing.settings.routerModelDefault')}</option>
-            {model && !options.some((option) => option.id === model) ? <option value={model}>{model}</option> : null}
-            {options.map((option) => <option key={option.id} value={option.id}>{option.label || option.id}</option>)}
-          </select>
+          <Select value={model ?? 'default'} disabled={disabled || models.isFetching}
+            onValueChange={(value) => save(layerPatch(config, { router: { runner, ...(value !== 'default' ? { model: value } : {}) } }))}>
+            <SelectTrigger id={`routing-${scope}-router-model`} data-slot={`routing-${scope}-router-model`} className="max-w-72"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="default">{t('routing.settings.routerModelDefault')}</SelectItem>
+              {model && !options.some((option) => option.id === model) ? <SelectItem value={model}>{model}</SelectItem> : null}
+              {options.map((option) => <SelectItem key={option.id} value={option.id}>{option.label || option.id}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </FormRow>
       ) : null}
     </>

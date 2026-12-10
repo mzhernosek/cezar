@@ -25,6 +25,7 @@ describe('Settings → Routing', () => {
   let puts: Array<{ url: string; body: unknown }>
 
   beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn()
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     puts = []
     resetToasts()
@@ -132,13 +133,16 @@ describe('Settings → Routing', () => {
   it('saves the routing agent and a model discovered for that agent', async () => {
     renderSection()
     const agent = await screen.findByLabelText('LLM routing agent', { selector: '#routing-project-router' })
-    await waitFor(() => expect((agent as HTMLSelectElement).disabled).toBe(false))
-    fireEvent.change(agent, { target: { value: 'codex' } })
+    await waitFor(() => expect((agent as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.keyDown(agent, { key: 'ArrowDown' })
+    fireEvent.click(await screen.findByRole('option', { name: 'Codex' }))
     await waitFor(() => expect(puts[0]?.body).toEqual({ project: { router: { runner: 'codex' } } }))
     const model = await screen.findByLabelText('Routing model', { selector: '#routing-project-router-model' })
-    await waitFor(() => expect(screen.getByRole('option', { name: 'Model A' })).toBeTruthy())
+    await waitFor(() => expect((model as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.keyDown(model, { key: 'ArrowDown' })
+    await screen.findByRole('option', { name: 'Model A' })
     expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('/routing/models?runner=codex'))).toBe(true)
-    fireEvent.change(model, { target: { value: 'model-a' } })
+    fireEvent.click(screen.getByRole('option', { name: 'Model A' }))
     await waitFor(() => expect(puts[1]?.body).toEqual({ project: { router: { runner: 'codex', model: 'model-a' } } }))
   })
 

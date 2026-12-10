@@ -1,5 +1,26 @@
 # Fork changelog
 
+## 0.20.0-fork.2 — 2026-12-10
+
+### Added
+
+- **Project CLI** — a dedicated cockpit page for interactive terminals in the selected project directory, independent of task sessions. Supports multiple terminal tabs, available shell selection, and confirmation before stopping a running terminal.
+- **Project editor** — browse and create project files, edit multiple files in tabs with syntax highlighting, search and replace, code folding, and save with Ctrl/⌘+S. Supports UTF-8 text files up to 512 KB, rejects symbolic links, and refuses saves when the file changed on disk.
+- **Account usage and task routing** — added Grok, Kimi and OpenCode usage probes, updated account usage reporting, and refined task routing controls and workflow templates.
+
+### Fixed
+
+- Pointed cockpit, CLI banner, package repository metadata and desktop updater links to `mzhernosek/cezar`. The star counter now reads the fork and uses a separate cache; upstream attribution and historical references remain intact.
+- Restricted the inherited npm release-publish workflow to the upstream repository so fork release tags do not attempt to publish upstream packages.
+
+- Clarified the OpenCode data-directory variable so the repository-state gitignore guard does not mistake external OpenCode files for Cezar run state.
+
+- Aligned CLI and Editor with cockpit controls: themed shell selection, non-blocking confirmation dialogs, and syntax colors from theme tokens. Updated navigation and fork-link checks for the new pages.
+
+### Documentation
+
+- Documented project CLI and Editor in the English, Russian, Simplified Chinese and Traditional Chinese READMEs; added their API routes, routing model discovery and account usage to the compatibility inventory.
+
 ## 0.20.0-fork.1 — 2026-11-29
 
 First versioned baseline of the independent fork, based on upstream commit

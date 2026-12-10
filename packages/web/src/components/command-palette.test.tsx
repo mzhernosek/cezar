@@ -258,19 +258,19 @@ describe('Views group', () => {
     expect(document.querySelector('[data-nav-to="/tracker"]')?.textContent).toContain('Linear')
   })
 
-  it('leads with New task and its C hint, then the 11 nav destinations and Global settings', async () => {
+  it('leads with New task and its C hint, then the 14 nav destinations and Global settings', async () => {
     renderPalette({ automations: true })
     openWith({ metaKey: true })
     await screen.findByRole('dialog')
 
     // The GitHub row waits on the health answer (forge gate) — settle before asserting.
     await waitFor(() =>
-      expect(document.querySelectorAll('[data-slot="palette-view"]')).toHaveLength(13),
+      expect(document.querySelectorAll('[data-slot="palette-view"]')).toHaveLength(16),
     )
     const views = [...document.querySelectorAll('[data-slot="palette-view"]')]
     // New task FIRST — an empty query pre-selects it, so ⌘K then Enter starts a task.
     expect(views.map((view) => view.getAttribute('data-nav-to'))).toEqual([
-      '/new', '/', '/tasks', '/inbox', '/git', '/github', '/assets', '/releases', '/automations', '/skills', '/workflows', '/settings',
+      '/new', '/', '/tasks', '/inbox', '/editor', '/cli', '/git', '/github', '/assets', '/releases', '/automations', '/skills', '/workflows', '/usage', '/settings',
       '/settings/global',
     ])
     expect(views[0]?.textContent).toContain('New task')
@@ -286,11 +286,11 @@ describe('Views group', () => {
     await screen.findByRole('dialog')
 
     await waitFor(() =>
-      expect(document.querySelectorAll('[data-slot="palette-view"]')).toHaveLength(12),
+      expect(document.querySelectorAll('[data-slot="palette-view"]')).toHaveLength(15),
     )
     const views = [...document.querySelectorAll('[data-slot="palette-view"]')]
     expect(views.map((view) => view.getAttribute('data-nav-to'))).toEqual([
-      '/new', '/', '/tasks', '/inbox', '/git', '/github', '/assets', '/releases', '/skills', '/workflows', '/settings', '/settings/global',
+      '/new', '/', '/tasks', '/inbox', '/editor', '/cli', '/git', '/github', '/assets', '/releases', '/skills', '/workflows', '/usage', '/settings', '/settings/global',
     ])
   })
 
@@ -336,7 +336,7 @@ describe('Views group', () => {
     await screen.findByRole('dialog')
 
     await waitFor(() =>
-      expect(document.querySelectorAll('[data-slot="palette-view"]')).toHaveLength(10),
+      expect(document.querySelectorAll('[data-slot="palette-view"]')).toHaveLength(13),
     )
     const targets = [...document.querySelectorAll('[data-slot="palette-view"]')].map((view) =>
       view.getAttribute('data-nav-to'),

@@ -142,6 +142,8 @@ describe('AppShell', () => {
     expect(links.map((a) => a.textContent)).toEqual([
       'Now',
       'Tasks',
+      'Editor',
+      'Cli',
       'Git',
       'GitHub',
       'Assets',
@@ -154,6 +156,8 @@ describe('AppShell', () => {
     expect(links.map((a) => a.getAttribute('href'))).toEqual([
       '/',
       '/tasks',
+      '/editor',
+      '/cli',
       '/git',
       '/github',
       '/assets',
@@ -173,6 +177,7 @@ describe('AppShell', () => {
       'Dashboard',
       'All tasks',
       'Inbox',
+      'Usage',
       'Settings',
     ])
     expect(within(workspace()).getByRole('link', { name: 'Settings' }).getAttribute('href')).toBe('/settings')
@@ -184,6 +189,7 @@ describe('AppShell', () => {
       'Dashboard',
       'All tasks',
       'Inbox',
+      'Usage',
       'Settings',
     ])
     expect(document.querySelector('[data-slot="manager-link"]')).toBeNull()
@@ -459,7 +465,7 @@ describe('AppShell', () => {
       it('links to cezar, in a new tab, leaking neither opener nor referrer', () => {
         renderShell('/', { starCount: 42 })
         openMore()
-        expect(chip()?.getAttribute('href')).toBe('https://github.com/open-mercato/cezar')
+        expect(chip()?.getAttribute('href')).toBe('https://github.com/mzhernosek/cezar')
         expect(chip()?.getAttribute('target')).toBe('_blank')
         expect(chip()?.getAttribute('rel')).toContain('noopener')
         expect(chip()?.getAttribute('rel')).toContain('noreferrer')
