@@ -32,7 +32,7 @@
     "prebuild": "node scripts/sync-readme.mjs",
     "build": "tsc && node scripts/copy-assets.mjs",
     "check:pack": "node scripts/check-pack.mjs",
-    "dev": "tsx src/index.ts",
+    "dev": "tsx watch src/index.ts",
     "install-as-command": "node scripts/install-as-command.mjs --mode link",
     "install-as-command:global": "node scripts/install-as-command.mjs --mode global",
     "uninstall-as-command": "node scripts/install-as-command.mjs --mode uninstall",

@@ -2,7 +2,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { agentFallbackPolicySchema } from '@open-mercato/cezar-contract';
+import { saveUsageWindows } from '../workspace/usage-windows.ts';
+import { agentAccountUsageResponseSchema, agentFallbackPolicySchema } from '@open-mercato/cezar-contract';
 import type { AgentAccountStatusResponse, AgentProfilesResponse, AgentProfileResponse } from '@open-mercato/cezar-contract';
 import { agentAccountsPath } from '../paths.ts';
 import { RunStore } from '../runs/store.ts';
@@ -151,6 +152,26 @@ describe('agent profiles API', () => {
       expect(hosted.status).toBe(409);
       expect(await hosted.json()).toEqual({ error: 'agent fallback is local-only' });
     });
+  });
+
+  it('reads usage only for the requested account and withholds it in hosted mode', async () => {
+    const profiles = await list();
+    const account = profiles.profiles.find((p) => p.provider === 'codex')!;
+    await saveUsageWindows({ provider: 'codex', accountId: account.id, profilePath: account.path }, {
+      provider: 'codex', source: 'codex-read', observedAt: 123, windows: [{
+        id: 'primary', kind: 'primary', applicability: 'all', models: [], resetsAt: null,
+        durationMinutes: 300, usedPercent: 42, status: 'allowed', observedAt: 123,
+      }],
+    });
+    const app = makeApp();
+    const response = await apiRequest(app, '/api/v1/workspace/agent-profiles/default:codex/usage');
+    expect(response.status).toBe(200);
+    expect(agentAccountUsageResponseSchema.parse(await response.json())).toMatchObject({ observedAt: 123, windows: [{ usedPercent: 42 }] });
+    const other = await apiRequest(app, '/api/v1/workspace/agent-profiles/default:claude/usage');
+    expect(await other.json()).toEqual({ observedAt: null, windows: [] });
+    expect((await apiRequest(app, '/api/v1/workspace/agent-profiles/missing/usage')).status).toBe(404);
+    process.env.CEZ_REMOTE = '1';
+    expect((await apiRequest(makeApp(), '/api/v1/workspace/agent-profiles/default:codex/usage')).status).toBe(409);
   });
 
   describe('GET', () => {

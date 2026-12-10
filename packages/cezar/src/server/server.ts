@@ -1,4 +1,9 @@
 import { createRepoEditorFile, loadRepoEditorFile, saveRepoEditorFile } from './repo-editor.ts';
+import { probeOpencodeUsage } from '../core/opencode-usage-probe.ts';
+import { probeGrokUsage } from '../core/grok-usage-probe.ts';
+import { probeKimiUsage } from '../core/kimi-usage-probe.ts';
+import { probeCodexUsageWindows } from '../core/codex-usage-probe.ts';
+import { saveUsageWindows, latestUsageWindowsFor } from '../workspace/usage-windows.ts';
 import { loadGithubAsset } from './forge/github-assets.ts';
 import { createWebhookRoutes } from './webhooks.ts';
 import { WebhookCoordinator } from '../webhooks/coordinator.ts';
@@ -28,6 +33,7 @@ import {
   detectedUrlsSchema, discoveredCommandsSchema,
   startAppSetSchema, startAppStateSchema, terminalCreateSchema, terminalInputSchema, terminalOutputQuerySchema, terminalOutputSchema,
   terminalResizeSchema, terminalSessionParamsSchema, terminalSessionSchema, terminalStateSchema,
+  projectTerminalSessionParamsSchema,
 } from '@open-mercato/cezar-contract';
 import {
   createManagerInputSchema,
@@ -64,7 +70,7 @@ import { DetectedUrls } from './terminal/detected-urls.ts';
 import { processSnapshot } from './terminal/foreground.ts';
 import { loadPty } from './terminal/pty-module.ts';
 import { discoverShells } from './terminal/shells.ts';
-import { TerminalSessions, type TerminalSessionInfo } from './terminal/sessions.ts';
+import { projectTerminalOwner, TerminalSessions, type TerminalSessionInfo } from './terminal/sessions.ts';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { AutomationStore } from '../automations/store.ts';
 import { AutomationCoordinator } from '../automations/coordinator.ts';
@@ -2871,6 +2877,30 @@ export function createApp(deps: ServerDeps) {
       },
     )
 
+    .get('/workspace/agent-profiles/:id/usage',
+      paramZodValidator(z.object({ id: z.string() })), async (c) => {
+        if (!agentAccountsEnabled(process.env, bindHost)) return c.json(hostedProfileRefusal, 409);
+        const account = await accountById(c.req.valid('param').id);
+        if (!account) return c.json({ error: 'unknown account' }, 404);
+        if (account.provider === 'opencode') return c.json(await probeOpencodeUsage(account.path));
+        if (account.provider === 'cursor') {
+          const home = account.isDefault ? process.env.GROK_HOME || join(homedir(), '.grok') : account.path;
+          return c.json(await probeGrokUsage(home));
+        }
+        if (account.provider === 'kimi') {
+          const usage = await probeKimiUsage(account.path);
+          return c.json(usage);
+        }
+        if (account.provider === 'codex') {
+          const fresh = await probeCodexUsageWindows(account);
+          if (fresh) await saveUsageWindows(fresh.binding, fresh.observation);
+        }
+        const snapshot = account.provider === 'claude' || account.provider === 'codex'
+          ? latestUsageWindowsFor({ provider: account.provider, accountId: account.id, profilePath: account.path })
+          : null;
+        return c.json({ observedAt: snapshot?.observedAt ?? null, windows: snapshot?.windows ?? [] });
+      })
+
     /**
      * Who this account is signed in AS — the pane's "Show details".
      *
@@ -3259,6 +3289,8 @@ export function createApp(deps: ServerDeps) {
       trackerWatches.invalidateProject(entry.root);
       // Its terminals live in the app-level registry, which no project route reaches once it is gone.
       for (const run of contexts.peek(id)?.store.listRuns() ?? []) stopTaskProcesses(run.id);
+      for (const session of terminalSessions.listFor(projectTerminalOwner(id))) terminalSessions.kill(session.id);
+      detectedUrls.forget(projectTerminalOwner(id));
       contexts.dispose(id);
       workspaceEvents.emit('project-removed', { id });
       const body: RemoveProjectResponse = { removed: true, id, ...(webhookWarning ? { warning: webhookWarning } : {}) };
@@ -8204,6 +8236,80 @@ export function createApp(deps: ServerDeps) {
     });
   };
 
+  const terminalStateFor = async (owner: string) => {
+    const refusal = terminalPolicyRefusal(capabilities());
+    if (refusal) return terminalStateSchema.parse({ available: false, reason: refusal, sessions: [] });
+    const binding = await loadPty();
+    terminalSessions.observe(await processSnapshot());
+    return terminalStateSchema.parse({
+      available: binding.available,
+      ...(binding.available ? { shells: discoverShells() } : { reason: binding.reason }),
+      sessions: terminalSessions.listFor(owner).map(withTopic),
+    });
+  };
+
+  const projectTerminalFor = (project: ProjectContext, sessionId: string) => {
+    const session = terminalSessions.get(sessionId);
+    return session?.runId === projectTerminalOwner(project.id) ? session : null;
+  };
+
+  const projectTerminalRoutes = new Hono<ProjectApiEnv>()
+    .get('/terminal', async (c) => {
+      c.header('Cache-Control', 'no-store');
+      return c.json(await terminalStateFor(projectTerminalOwner(c.get('project').id)));
+    })
+    .post('/terminal', jsonZodValidator(terminalCreateSchema), async (c) => {
+      const refusal = terminalPolicyRefusal(capabilities());
+      if (refusal) return c.json({ error: refusal }, 409);
+      const project = c.get('project');
+      const created = await terminalSessions.create({
+        runId: projectTerminalOwner(project.id),
+        cwd: project.root,
+        ...c.req.valid('json'),
+      });
+      if (!created.ok) return c.json({ error: created.reason }, 409);
+      if (project !== bootContext && contexts.peek(project.id) !== project) {
+        terminalSessions.kill(created.session.id);
+        return c.json({ error: 'Project was removed while opening the terminal' }, 409);
+      }
+      registerTerminalTopic(created.session.id);
+      return c.json(terminalSessionSchema.parse(withTopic(created.session)), 201);
+    })
+    .get('/terminal/:sessionId/output', paramZodValidator(projectTerminalSessionParamsSchema),
+      queryZodValidator(terminalOutputQuerySchema), async (c) => {
+        const session = projectTerminalFor(c.get('project'), c.req.valid('param').sessionId);
+        if (!session) return c.json({ error: 'terminal session not found' }, 404);
+        const refusal = terminalPolicyRefusal(capabilities());
+        if (refusal) return c.json({ error: refusal }, 409);
+        const output = terminalSessions.read(session.id, c.req.valid('query').cursor ?? 0);
+        if (!output) return c.json({ error: 'terminal session not found' }, 404);
+        c.header('Cache-Control', 'no-store');
+        return c.json(terminalOutputSchema.parse(output));
+      })
+    .post('/terminal/:sessionId/input', paramZodValidator(projectTerminalSessionParamsSchema),
+      jsonZodValidator(terminalInputSchema), async (c) => {
+        const session = projectTerminalFor(c.get('project'), c.req.valid('param').sessionId);
+        if (!session) return c.json({ error: 'terminal session not found' }, 404);
+        const refusal = terminalPolicyRefusal(capabilities());
+        if (refusal) return c.json({ error: refusal }, 409);
+        return c.json({ delivered: terminalSessions.write(session.id, c.req.valid('json').data) });
+      })
+    .post('/terminal/:sessionId/resize', paramZodValidator(projectTerminalSessionParamsSchema),
+      jsonZodValidator(terminalResizeSchema), async (c) => {
+        const session = projectTerminalFor(c.get('project'), c.req.valid('param').sessionId);
+        if (!session) return c.json({ error: 'terminal session not found' }, 404);
+        const refusal = terminalPolicyRefusal(capabilities());
+        if (refusal) return c.json({ error: refusal }, 409);
+        const { cols, rows } = c.req.valid('json');
+        return c.json({ resized: terminalSessions.resize(session.id, cols, rows) });
+      })
+    .delete('/terminal/:sessionId', paramZodValidator(projectTerminalSessionParamsSchema), async (c) => {
+      const session = projectTerminalFor(c.get('project'), c.req.valid('param').sessionId);
+      if (!session) return c.json({ error: 'terminal session not found' }, 404);
+      terminalSessions.kill(session.id);
+      return c.json({ stopped: true as const });
+    });
+
   /** The session named by this URL, but only if it really belongs to the run named by this URL. */
   const terminalFor = ({ id, sessionId }: { id: string; sessionId: string }): TerminalSessionInfo | null => {
     const session = terminalSessions.get(sessionId);
@@ -8228,20 +8334,7 @@ export function createApp(deps: ServerDeps) {
       const { store } = c.get('project');
       const run = store.getRun(c.req.param('id'));
       if (!run) return c.json({ error: 'not found' }, 404);
-      const refusal = terminalPolicyRefusal(capabilities());
-      if (refusal) return c.json(terminalStateSchema.parse({ available: false, reason: refusal, sessions: [] }));
-      const binding = await loadPty();
-      // One `ps` reading names every tab and answers "is anything running" for all of them.
-      terminalSessions.observe(await processSnapshot());
-      return c.json(terminalStateSchema.parse({
-        available: binding.available,
-        ...(binding.available ? {} : { reason: binding.reason }),
-        sessions: terminalSessions.listFor(run.id).map(withTopic),
-        // What a new tab may be opened with (spec §6, "shell selection"). Sent only when the PTY
-        // is actually available, because a cockpit that cannot open a terminal has no use for a
-        // list of shells it cannot spawn.
-        ...(binding.available ? { shells: discoverShells() } : {}),
-      }));
+      return c.json(await terminalStateFor(run.id));
     })
     .post('/runs/:id/terminal', jsonZodValidator(terminalCreateSchema), async (c) => {
       const { root: repoRoot, store } = c.get('project');
@@ -8437,6 +8530,7 @@ export function createApp(deps: ServerDeps) {
     .route('/', repoRoutes)
     .route('/', configRoutes)
     .route('/', agentConfigRoutes)
+    .route('/', projectTerminalRoutes)
     .route('/', terminalRoutes);
 
   // ---- chained family: the cross-project run index (workspace-level) -------

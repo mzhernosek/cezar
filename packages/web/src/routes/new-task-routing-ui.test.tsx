@@ -383,6 +383,25 @@ describe('TASK-102 create Auto/Manual through the published contract', () => {
     expect(textarea().value).toBe('This should not start')
   })
 
+  it('the agent list offers Auto; a manual model pick takes the task back out of routing', async () => {
+    setViewport(1280)
+    serve()
+    renderNewTask()
+    await ready()
+    fireEvent.change(textarea(), { target: { value: 'Let routing decide' } })
+
+    const runnerPill = document.querySelector('[data-slot="runner-pill"]') as HTMLElement
+    fireEvent.pointerDown(runnerPill)
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Auto/ }))
+    await waitFor(() => expect(readDraft().routingMode).toBe('auto'))
+    expect(document.querySelector('[data-slot="model-pill"]')?.textContent).toBe('Auto')
+
+    // A concrete model is an explicit manual choice: routing must not override it.
+    fireEvent.pointerDown(document.querySelector('[data-slot="model-pill"]') as HTMLElement)
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /sonnet/ }))
+    await waitFor(() => expect(readDraft()).toMatchObject({ routingMode: 'manual', model: 'sonnet' }))
+  })
+
   it('the Options Routing pill can switch Auto/Manual on a live form', async () => {
     setViewport(390)
     serve()

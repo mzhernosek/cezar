@@ -21,7 +21,7 @@ import { Link, useNavigate } from '@/lib/project-router'
 
 import { createRun, getLaunchKey, putConfig, putUiState } from '@/api/client'
 import { useProjectScope } from '@/api/project-scope-context'
-import { hasAccountChoice, useAgentAccounts, useSelectedAccountCheck } from '@/api/agent-accounts'
+import { useAgentAccounts, useSelectedAccountCheck } from '@/api/agent-accounts'
 import {
   queryKeys,
   useConfig,
@@ -51,7 +51,7 @@ import type { ComposerOptionRow } from '@/components/composer/composer-options'
 import { ComposerTips } from '@/components/composer-tips'
 import { DispatchToggle } from '@/components/dispatch-toggle'
 import { ghostChip, useOnboardingWrite } from '@/components/onboarding-kit'
-import { PickerPill, RunnerPill, chevron, chipClass, engineLeftClass, engineRightClass, modelPillClass } from '@/components/picker-pill'
+import { PickerPill, RunnerPill, chevron, chipClass, engineLeftClass, engineRightClass } from '@/components/picker-pill'
 import { PromptTemplateMenu } from '@/components/prompt-template-menu'
 import { ReasoningEffortPill, reasoningEffortOffered } from '@/components/reasoning-effort-pill'
 import { SourcePill } from '@/components/source-pill'
@@ -760,51 +760,61 @@ export function NewTaskRoute() {
     ?? urlProjectId
     ?? 'this project'
   const baseBranch = repo.data?.info ? repo.data.baseBranch ?? repo.data.info.branch : undefined
-  // Shown when there is a choice to make: more than one runner, or more than one login for one
-  // of them. A host with neither sees no runner pill, exactly as before.
-  const runnerChoice = runners.length > 1 || runners.some((id) => hasAccountChoice(accountChoices, id))
+  // Shown when there is a choice to make: Auto routing, more than one runner, or more than one
+  // login for one of them. Auto is always a choice — it is how a task opts INTO routing — so the
+  // pill stays even on a single-agent host.
+  const routingAuto = routingMode === 'auto'
   const modelLabel = models.find((m) => m.id === model)?.label ?? 'auto'
   /** ONE `agent · model` chip: the runner pill and the model pill joined at the hip. */
   const enginePill = (
     <span data-slot="engine-pill" className="inline-flex min-w-0 max-w-full items-center">
-      {runnerChoice ? (
-        <RunnerPill
-          runners={runners}
-          value={displayRunner}
-          accounts={accountChoices}
-          account={agentProfile}
-          repoAccount={repoAccount}
-          className={engineLeftClass}
-          // Changing the AGENT clears the model pin: presets are per-runner, so a kept
-          // model would be one the new runner does not have. Changing only the account
-          // keeps it — the model catalog is the same either way.
-          onPick={(next, picked) =>
-            update({
-              runner: next,
-              agentProfile: picked,
-              ...(next === displayRunner ? {} : { model: null, reasoningEffort: null }),
-            })
-          }
-          disabled={!providersReady}
-        />
-      ) : null}
+      <RunnerPill
+        runners={runners}
+        value={displayRunner}
+        accounts={accountChoices}
+        account={agentProfile}
+        repoAccount={repoAccount}
+        className={engineLeftClass}
+        auto={{
+          selected: routingAuto,
+          label: t('task.mode.auto'),
+          desc: t('task.agent.auto'),
+          onPick: () => update({ routingMode: 'auto' }),
+        }}
+        // Any concrete agent is a manual choice: routing must not override it, even when the
+        // project enables routing on its own.
+        // Changing the AGENT clears the model pin: presets are per-runner, so a kept
+        // model would be one the new runner does not have. Changing only the account
+        // keeps it — the model catalog is the same either way.
+        onPick={(next, picked) =>
+          update({
+            runner: next,
+            agentProfile: picked,
+            routingMode: 'manual',
+            ...(next === displayRunner ? {} : { model: null, reasoningEffort: null }),
+          })
+        }
+        disabled={!providersReady}
+      />
       <PickerPill
         slot="model-pill"
         ariaLabel="Model"
-        // Without a runner pill the agent's name rides the model's label — still one value.
-        label={runnerChoice ? modelLabel : `${displayRunner} · ${modelLabel}`}
-        value={model}
+        // The runner pill names the agent, so this half carries only the model. Under Auto
+        // routing the model is the router's choice, so the half reads `Auto`.
+        label={routingAuto ? t('task.mode.auto') : modelLabel}
+        value={routingAuto ? '' : model}
         disabled={!providersReady}
         readOnly={modelsLocked}
-        className={runnerChoice ? engineRightClass : modelPillClass}
+        className={engineRightClass}
         // The full id, for the hover: the pill truncates a long one (#composer-row-wrap).
-        hint={modelLabel}
+        hint={routingAuto ? t('task.model.autoRouting') : modelLabel}
         disabledHint={
           modelsLocked
             ? 'Model selection is locked to native coding-agent settings.'
             : undefined
         }
-        onPick={(next) => update({ model: next, reasoningEffort: null })}
+        // Picking a model is a manual choice too: it takes the task out of Auto routing.
+        onPick={(next) => update({ model: next, reasoningEffort: null, routingMode: 'manual' })}
         options={models.map((m) => ({ value: m.id, label: m.label, desc: m.desc }))}
         searchPlaceholder="Search models…"
         status={modelCatalogStatus(displayRunner, catalog.data, catalog.isError)}

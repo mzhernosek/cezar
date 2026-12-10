@@ -140,3 +140,9 @@ export const terminalSessionParamsSchema = z.object({
   sessionId: z.string(),
 });
 export type TerminalSessionParams = z.infer<typeof terminalSessionParamsSchema>;
+
+
+export const projectTerminalSessionParamsSchema = terminalSessionParamsSchema.pick({ sessionId: true });
+export const terminalDeliveredSchema = z.object({ delivered: z.boolean() });
+export const terminalResizedSchema = z.object({ resized: z.boolean() });
+export const terminalStoppedSchema = z.object({ stopped: z.literal(true) });

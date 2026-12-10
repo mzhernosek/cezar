@@ -20,6 +20,7 @@ describe('activeNavPath', () => {
     ['/inbox', '/inbox'],
     ['/git', '/git'],
     ['/editor', '/editor'],
+    ['/cli', '/cli'],
     ['/github', '/github'],
     ['/github/issues/42', '/github'],
     ['/github/prs/7', '/github'],
@@ -87,6 +88,7 @@ describe('NAV_ITEMS', () => {
       'Tasks',
       'Inbox',
       'Editor',
+      'Cli',
       'Git',
       'GitHub',
       'Tracker',
@@ -95,14 +97,15 @@ describe('NAV_ITEMS', () => {
       'Automations',
       'Skills',
       'Workflows',
+      'Usage',
       'Settings',
     ])
   })
 
   it('files Inbox and Settings under Workspace, every other item under the project', () => {
-    expect(NAV_ITEMS.filter((item) => item.group === 'workspace').map((item) => item.label)).toEqual(['Inbox', 'Settings'])
+    expect(NAV_ITEMS.filter((item) => item.group === 'workspace').map((item) => item.label)).toEqual(['Inbox', 'Usage', 'Settings'])
     expect(NAV_ITEMS.filter((item) => !item.group).map((item) => item.label)).toEqual([
-      'Now', 'Tasks', 'Editor', 'Git', 'GitHub', 'Tracker', 'Assets', 'Releases', 'Automations', 'Skills', 'Workflows',
+      'Now', 'Tasks', 'Editor', 'Cli', 'Git', 'GitHub', 'Tracker', 'Assets', 'Releases', 'Automations', 'Skills', 'Workflows',
     ])
   })
 
@@ -125,7 +128,7 @@ describe('visibleNavItems', () => {
 
   it('with everything available, the full nav renders', () => {
     expect(labelsOf({ forge: true, inbox: true, automations: true, tracker: 'jira' })).toEqual([
-      'Now', 'Tasks', 'Inbox', 'Editor', 'Git', 'GitHub', 'Jira', 'Assets', 'Releases', 'Automations', 'Skills', 'Workflows', 'Settings',
+      'Now', 'Tasks', 'Inbox', 'Editor', 'Cli', 'Git', 'GitHub', 'Jira', 'Assets', 'Releases', 'Automations', 'Skills', 'Workflows', 'Usage', 'Settings',
     ])
   })
 
@@ -137,19 +140,19 @@ describe('visibleNavItems', () => {
 
   it('without a forge, only the GitHub item drops out — a schedule needs no remote', () => {
     expect(labelsOf({ forge: false, inbox: true, automations: true })).toEqual([
-      'Now', 'Tasks', 'Inbox', 'Editor', 'Git', 'Assets', 'Releases', 'Automations', 'Skills', 'Workflows', 'Settings',
+      'Now', 'Tasks', 'Inbox', 'Editor', 'Cli', 'Git', 'Assets', 'Releases', 'Automations', 'Skills', 'Workflows', 'Usage', 'Settings',
     ])
   })
 
   it('without the inbox, exactly the Inbox item drops out (#471)', () => {
     expect(labelsOf({ forge: true, inbox: false, automations: true })).toEqual([
-      'Now', 'Tasks', 'Editor', 'Git', 'GitHub', 'Assets', 'Releases', 'Automations', 'Skills', 'Workflows', 'Settings',
+      'Now', 'Tasks', 'Editor', 'Cli', 'Git', 'GitHub', 'Assets', 'Releases', 'Automations', 'Skills', 'Workflows', 'Usage', 'Settings',
     ])
   })
 
   it('opted out of automations, exactly the Automations item drops out', () => {
     expect(labelsOf({ forge: true, inbox: true, automations: false })).toEqual([
-      'Now', 'Tasks', 'Inbox', 'Editor', 'Git', 'GitHub', 'Assets', 'Releases', 'Skills', 'Workflows', 'Settings',
+      'Now', 'Tasks', 'Inbox', 'Editor', 'Cli', 'Git', 'GitHub', 'Assets', 'Releases', 'Skills', 'Workflows', 'Usage', 'Settings',
     ])
   })
 
@@ -161,7 +164,7 @@ describe('visibleNavItems', () => {
 
   it('drops all three when nothing is available', () => {
     expect(labelsOf({ forge: false, inbox: false, automations: false })).toEqual([
-      'Now', 'Tasks', 'Editor', 'Git', 'Assets', 'Releases', 'Skills', 'Workflows', 'Settings',
+      'Now', 'Tasks', 'Editor', 'Cli', 'Git', 'Assets', 'Releases', 'Skills', 'Workflows', 'Usage', 'Settings',
     ])
   })
 
@@ -179,4 +182,11 @@ describe('visibleNavItems', () => {
       }
     }
   })
+})
+
+it('places Usage immediately before Settings in the workspace menu', () => {
+  const items = visibleNavItems().filter((item) => item.group === 'workspace')
+  const settings = items.findIndex((item) => item.to === '/settings')
+  expect(items[settings - 1]?.to).toBe('/usage')
+  expect(activeNavPath('/usage')).toBe('/usage')
 })

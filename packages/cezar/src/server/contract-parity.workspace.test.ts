@@ -7,6 +7,7 @@ import type { z } from 'zod';
 import type { brandingLogoUploadSchema } from './server.ts';
 import type {
   agentAccountDetailsResponseSchema,
+  agentAccountUsageResponseSchema,
   agentAccountStatusResponseSchema,
   agentProfileResponseSchema,
   agentProfileSelectionsResponseSchema,
@@ -222,6 +223,10 @@ describe('src/contract projects/workspace schemas match the routes exactly', () 
     (typeof client.api.v1.workspace)['agent-profiles'][':id']['details']['$get'],
     200
   >;
+  type AgentAccountUsage200 = InferResponseType<
+    (typeof client.api.v1.workspace)['agent-profiles'][':id']['usage']['$get'],
+    200
+  >;
   type AgentAccountStatus200 = InferResponseType<
     (typeof client.api.v1.workspace)['agent-profiles'][':id']['status']['$get'],
     200
@@ -314,6 +319,7 @@ describe('src/contract projects/workspace schemas match the routes exactly', () 
     Assert<Exact<z.infer<typeof removeAgentProfileResponseSchema>, RemoveAgentProfile200>>,
     Assert<Exact<z.infer<typeof agentProfileSelectionsResponseSchema>, SelectAgentProfile200>>,
     Assert<Exact<z.infer<typeof agentAccountDetailsResponseSchema>, AgentAccountDetails200>>,
+    Assert<Exact<z.infer<typeof agentAccountUsageResponseSchema>, AgentAccountUsage200>>,
     Assert<Exact<z.infer<typeof agentAccountStatusResponseSchema>, AgentAccountStatus200>>,
     Assert<Exact<z.infer<typeof openAgentAccountFileResponseSchema>, OpenAgentAccountFile200>>,
   ];

@@ -25,3 +25,16 @@ Tasks or session view
 2. Check the available usage values.
 
 > **Good to know**: Providers report different usage data. A missing cost does not mean the run was free.
+
+
+## Account usage and limits
+
+Open **Usage** in the Workspace menu, above **Settings**, to see locally installed agents and their accounts.
+
+Claude Code and Codex show usage windows, including the percentage used, reset time, and observation time. Codex windows are labelled by their reported duration, including five-hour and weekly limits. Readings older than five minutes are marked as last known readings. After a window resets, its old percentage is hidden until another reading arrives.
+
+The page updates automatically every three seconds while open. Codex also refreshes account limits through its read-only metadata probe, with a short server cache. Run a task with the account to collect new readings when the agent reports them. Usage outside cezar may not be reflected. Kimi Code reads subscription quotas for the provider selected in its local configuration. Expired Kimi logins require signing in again through Kimi Code. The OpenCode card shows only OpenCode Go: reported local tokens and cost, plus the provider's five-hour, weekly, and monthly quotas through its usage API. Reading local statistics needs SQLite support in Node or the optional `sqlite3` command; a missing reader leaves account quota reads available.
+
+The Cursor card reads the current Grok CLI through `grok usage --json` and is labelled **Grok**. Subscription logins show the quota returned by Grok. API-key logins show their authentication mode because the CLI returns no subscription meter for them. Recorded local Grok turns show token totals separately, with inherited turns deduplicated by their turn IDs. Local history is not an account balance; incomplete records and unknown costs stay explicit.
+
+The page rereads the cached results every three seconds. Account probes share a short cache across tabs, and no usage timer runs after leaving the page.

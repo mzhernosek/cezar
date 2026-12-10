@@ -1,14 +1,19 @@
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+
+import type { InferResponseType, hc } from 'hono/client';
+import type { z } from 'zod';
+import type { TerminalOutput, TerminalSession, TerminalState, terminalDeliveredSchema, terminalResizedSchema, terminalStoppedSchema } from '@open-mercato/cezar-contract';
+import type { AppType } from './app-type.ts';
 
 import { RunStore } from '../runs/store.ts';
 import type { RunManager } from '../workflows/run.ts';
 import { createApp, type ServerDeps } from './server.ts';
 import { apiRequest } from './loopback-request.testkit.ts';
 import type { PtyBinding, PtyProcess, PtySpawnOptions } from './terminal/pty-module.ts';
-import { TerminalSessions } from './terminal/sessions.ts';
+import { projectTerminalOwner, TerminalSessions } from './terminal/sessions.ts';
 
 /**
  * The workspace terminal's HTTP surface (spec `.ai/specs/2026-10-07-task-workspace.md` §6).
@@ -107,6 +112,60 @@ describe('the workspace terminal routes', () => {
     expect(res.status).toBe(201);
     return (await res.json()) as { id: string; topic: string; cwd: string; exitCode: number | null };
   };
+
+  it('keeps the project terminal responses in sync with the contract', () => {
+    type Terminal = ReturnType<typeof hc<AppType>>['api']['v1']['p'][':projectId']['terminal'];
+    type Session = Terminal[':sessionId'];
+    expectTypeOf<InferResponseType<Terminal['$get'], 200>>().toEqualTypeOf<TerminalState>();
+    expectTypeOf<InferResponseType<Terminal['$post'], 201>>().toEqualTypeOf<TerminalSession>();
+    expectTypeOf<InferResponseType<Session['output']['$get'], 200>>().toEqualTypeOf<TerminalOutput>();
+    expectTypeOf<InferResponseType<Session['input']['$post'], 200>>().toEqualTypeOf<z.infer<typeof terminalDeliveredSchema>>();
+    expectTypeOf<InferResponseType<Session['resize']['$post'], 200>>().toEqualTypeOf<z.infer<typeof terminalResizedSchema>>();
+    expectTypeOf<InferResponseType<Session['$delete'], 200>>().toEqualTypeOf<z.infer<typeof terminalStoppedSchema>>();
+  });
+
+  it('runs project shells in the checkout and keeps task and foreign sessions out of the project API', async () => {
+    const app = makeApp();
+    const base = '/api/v1/p/default/terminal';
+    const post = (url: string, body: unknown) => apiRequest(app, url, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const runId = seedRun();
+    const task = await openSession(runId);
+    const foreign = await sessions.create({ runId: projectTerminalOwner('another-project'), cwd: worktree });
+    if (!foreign.ok) throw new Error(foreign.reason);
+
+    const opened = await post(base, { cols: 90, rows: 20 });
+    expect(opened.status).toBe(201);
+    const session = await opened.json() as { id: string; cwd: string };
+    expect(session.cwd).toBe(repoRoot);
+    expect(spawned.at(-1)).toMatchObject({ cwd: repoRoot, cols: 90, rows: 20 });
+    expect(await (await apiRequest(app, base)).json()).toMatchObject({
+      sessions: [{ id: session.id, cwd: repoRoot }],
+    });
+
+    for (const id of [task.id, foreign.session.id]) {
+      expect((await apiRequest(app, `${base}/${id}/output`)).status).toBe(404);
+      expect((await post(`${base}/${id}/input`, { data: 'pwd\r' })).status).toBe(404);
+      expect((await apiRequest(app, `${base}/${id}`, { method: 'DELETE' })).status).toBe(404);
+    }
+    expect((await apiRequest(app, `/api/v1/runs/${runId}/terminal/${session.id}/output`)).status).toBe(404);
+
+    const pty = ptys.at(-1)!;
+    expect((await post(`${base}/${session.id}/input`, { data: 'pwd\r' })).status).toBe(200);
+    expect((await post(`${base}/${session.id}/resize`, { cols: 100, rows: 30 })).status).toBe(200);
+    expect(pty.written).toEqual(['pwd\r']);
+    expect(pty.resized).toEqual([[100, 30]]);
+    pty.emit('project output');
+    expect(await (await apiRequest(app, `${base}/${session.id}/output`)).json())
+      .toMatchObject({ data: 'project output' });
+
+    process.env.CEZ_TERMINAL = '0';
+    expect((await post(base, {})).status).toBe(409);
+    expect((await apiRequest(app, `${base}/${session.id}/output`)).status).toBe(409);
+    expect((await apiRequest(app, `${base}/${session.id}`, { method: 'DELETE' })).status).toBe(200);
+    expect(sessions.get(session.id)).toBeNull();
+  });
 
   describe('the policy gate', () => {
     it('reports the terminal available on a local cockpit', async () => {

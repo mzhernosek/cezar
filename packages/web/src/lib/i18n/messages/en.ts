@@ -10,6 +10,8 @@ export const en = {
   'task.mode.auto': 'Auto',
   'task.mode.manual': 'Manual',
   'task.mode.label': 'Routing',
+  'task.agent.auto': 'Routing picks the agent and model for this task',
+  'task.model.autoRouting': 'Routing picks the model for this task',
   'task.strategy.label': 'Strategy',
   'task.strategy.economy': 'Economy',
   'task.strategy.balanced': 'Balanced',

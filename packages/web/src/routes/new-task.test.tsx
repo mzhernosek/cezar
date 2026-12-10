@@ -492,11 +492,11 @@ describe('the hero surface', () => {
 // ---- picker data flows ------------------------------------------------------------------------
 
 describe('picker data flows', () => {
-  it('hides the runner pill on a single-backend host (legacy rule)', async () => {
+  it('shows the runner pill on a single-backend host so Auto routing stays reachable', async () => {
     serve()
     renderNewTask()
     await pillReady()
-    expect(document.querySelector('[data-slot="runner-pill"]')).toBeNull()
+    expect(document.querySelector('[data-slot="runner-pill"]')).not.toBeNull()
     expect(document.querySelector('[data-slot="model-pill"]')).not.toBeNull()
   })
 
@@ -608,6 +608,7 @@ describe('picker data flows', () => {
     fireEvent.pointerDown(runnerPill)
     const options = await screen.findAllByRole('menuitemradio')
     expect(options.map((option) => option.textContent)).toEqual([
+      expect.stringContaining('Auto'),
       expect.stringContaining('claude'),
       expect.stringContaining('codex'),
     ])
@@ -629,7 +630,7 @@ describe('picker data flows', () => {
     renderNewTask()
     await pillReady()
 
-    expect(document.querySelector('[data-slot="runner-pill"]')).toBeNull()
+    expect(document.querySelector('[data-slot="runner-pill"]')?.textContent).toContain('codex')
     expect(textarea().disabled).toBe(false)
   })
 
@@ -661,6 +662,7 @@ describe('picker data flows', () => {
     fireEvent.pointerDown(runnerPill)
     const options = await screen.findAllByRole('menuitemradio')
     expect(options.map((option) => option.textContent)).toEqual([
+      expect.stringContaining('Auto'),
       expect.stringContaining('claude'),
       expect.stringContaining('cursor'),
     ])
@@ -1070,7 +1072,7 @@ describe('provider authentication gate', () => {
     renderNewTask()
     await pillReady()
 
-    expect(document.querySelector('[data-slot="runner-pill"]')).toBeNull()
+    expect(document.querySelector('[data-slot="runner-pill"]')?.textContent).toContain('codex')
     fireEvent.change(textarea(), { target: { value: 'Use the only connected provider' } })
     expect((screen.getByRole('button', { name: 'Start task' }) as HTMLButtonElement).disabled).toBe(false)
   })
@@ -1362,6 +1364,8 @@ describe('submit', () => {
       workflow: 'quick-task',
       model: 'sonnet',
       variants: 2,
+      // A manual model pick takes the task out of Auto routing.
+      taskMetadata: { schemaVersion: 1, strategy: 'manual', manualRunner: 'claude', manualModel: 'sonnet' },
     })
     await waitFor(() => expect(location()).toBe('/tasks/v-a'))
   })
@@ -1396,6 +1400,7 @@ describe('submit', () => {
       task: 'Use native settings',
       workflow: 'quick-task',
       runner: 'codex',
+      taskMetadata: { schemaVersion: 1, strategy: 'manual', manualRunner: 'codex' },
     })
   })
 
@@ -2071,7 +2076,7 @@ const pickFrom = async (pill: HTMLElement, match: string) => {
  * pills. The account defaults to whatever the repo is set to and is overridable per task.
  */
 describe('the composer runner pill carries the account', () => {
-  it('adds nothing when no second login exists — the zero-config composer is unchanged', async () => {
+  it('adds nothing when no second login exists — but Auto keeps the pill reachable', async () => {
     serve({
       agentProfiles: { ...ACCOUNTS, profiles: ACCOUNTS.profiles.filter((p: (typeof ACCOUNTS)['profiles'][number]) => p.isDefault) },
     })
@@ -2079,8 +2084,8 @@ describe('the composer runner pill carries the account', () => {
     await pillReady()
     // Settled: the model pill (rendered unconditionally beside it) is up, so this is not a race.
     await waitFor(() => expect(document.querySelector('[data-slot="model-pill"]')).not.toBeNull())
-    // One runner and no accounts leaves nothing to choose, so the pill stays away entirely.
-    expect(runnerPill()).toBeNull()
+    // No second login, but Auto routing is still a choice, so the agent pill stays.
+    expect(runnerPill()?.textContent).toBe('claude')
     expect(document.querySelector('[data-slot="account-pill"]')).toBeNull()
   })
 
@@ -2097,11 +2102,12 @@ describe('the composer runner pill carries the account', () => {
     fireEvent.pointerDown(runnerPill()!)
     const options = await screen.findAllByRole('menuitemradio')
     expect(options.map((o) => o.textContent?.replace(/\s+/g, ' '))).toEqual([
+      'AutoRouting picks the agent and model for this task'.replace(/\s+/g, ' '),
       'claude · Default/home/u/.claude'.replace(/\s+/g, ' '),
       'claude · Klaudiusz~/.claude-klaudiusz'.replace(/\s+/g, ' '),
     ])
     // Each row names its folder: the labels are cezar's invention, the folder is the account.
-    expect(options[1]?.textContent).toContain('~/.claude-klaudiusz')
+    expect(options[2]?.textContent).toContain('~/.claude-klaudiusz')
   })
 
   it('starts on the account the repo is set to, without the user picking anything', async () => {
@@ -2853,7 +2859,7 @@ describe('the composer asks one question (design Proposal 5)', () => {
     expect(row().querySelector('[data-slot="engine-pill"]')?.className).toContain('min-w-0')
     expect(row().querySelector('[data-slot="model-pill"]')?.className).toContain('max-w-[18rem]')
     // The former pills are gone from the row: they live behind Options.
-    for (const slot of ['variants-pill', 'effort-pill', 'base-pill', 'isolation-pill', 'mode-pill', 'generate-followups-toggle', 'start-time-trigger', 'runner-pill']) {
+    for (const slot of ['variants-pill', 'effort-pill', 'base-pill', 'isolation-pill', 'mode-pill', 'generate-followups-toggle', 'start-time-trigger']) {
       expect(rowSlots()).not.toContain(slot)
     }
     expect(document.querySelector('[data-slot="composer-send-hint"]')?.textContent).toBe('↵')
@@ -2866,7 +2872,7 @@ describe('the composer asks one question (design Proposal 5)', () => {
     renderNewTask()
     await pillReady()
     const pill = row().querySelector('[data-slot="model-pill"]') as HTMLElement
-    expect(pill.textContent).toBe(`claude · ${long}`)
+    expect(pill.textContent).toBe(long)
     expect(pill.getAttribute('title')).toBe(long)
     expect(pill.querySelector('span')?.className).toContain('truncate')
   })
@@ -2923,12 +2929,12 @@ describe('the composer asks one question (design Proposal 5)', () => {
     await waitFor(() => expect(document.querySelector('[data-slot="effort-pill"]')?.textContent).toBe('default'))
   })
 
-  it('a single-backend host folds the agent into the model pill: one `agent · model` value', async () => {
+  it('a single-backend host still offers Auto beside the one agent', async () => {
     serve()
     renderNewTask()
     await pillReady()
-    expect(row().querySelector('[data-slot="runner-pill"]')).toBeNull()
-    expect(row().querySelector('[data-slot="model-pill"]')?.textContent).toBe('claude · auto')
+    expect(row().querySelector('[data-slot="runner-pill"]')?.textContent).toBe('claude')
+    expect(row().querySelector('[data-slot="model-pill"]')?.textContent).toBe('auto')
   })
 
   it('Reset to defaults puts every remembered option back and keeps the prompt', async () => {

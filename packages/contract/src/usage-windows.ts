@@ -36,3 +36,33 @@ export const usageWindowsSnapshotSchema = usageWindowsObservationSchema.extend({
   binding: usageAccountBindingSchema,
 }).refine((s) => s.provider === s.binding.provider, 'Provider must match account binding');
 export type UsageWindowsSnapshot = z.infer<typeof usageWindowsSnapshotSchema>;
+
+export const localAgentUsageTotalsSchema = z.object({
+  inputTokens: z.number().nonnegative().finite().optional(),
+  outputTokens: z.number().nonnegative().finite().optional(),
+  cacheReadTokens: z.number().nonnegative().finite().optional(),
+  cacheWriteTokens: z.number().nonnegative().finite().optional(),
+  reasoningTokens: z.number().nonnegative().finite().optional(),
+  costUsd: z.number().nonnegative().finite().optional(),
+  recordedMessages: z.number().int().nonnegative(),
+  unmeteredMessages: z.number().int().nonnegative(),
+});
+export type LocalAgentUsageTotals = z.infer<typeof localAgentUsageTotalsSchema>;
+
+export const providerAccountUsageSchema = z.object({
+  id: z.string().min(1).max(256),
+  label: z.string().min(1).max(256),
+  windows: z.array(usageWindowSchema),
+  reason: z.string().optional(),
+  totals: localAgentUsageTotalsSchema.optional(),
+});
+export type ProviderAccountUsage = z.infer<typeof providerAccountUsageSchema>;
+
+export const agentAccountUsageResponseSchema = z.object({
+  label: z.string().optional(),
+  reason: z.string().optional(),
+  observedAt: z.number().int().nonnegative().nullable(),
+  windows: z.array(usageWindowSchema),
+  providers: z.array(providerAccountUsageSchema).optional(),
+});
+export type AgentAccountUsageResponse = z.infer<typeof agentAccountUsageResponseSchema>;

@@ -1,6 +1,8 @@
 import {
   CircleDotIcon,
+  GaugeIcon,
   SquareCodeIcon,
+  TerminalIcon,
   GitBranchIcon,
   InboxIcon,
   LayersIcon,
@@ -57,6 +59,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/tasks', label: 'Tasks', icon: ListChecksIcon, match: ['/tasks', '/compare'], badge: 'tasks-unread' },
   { to: '/inbox', label: 'Inbox', icon: InboxIcon, match: ['/inbox'], badge: 'inbox-count', inbox: true, group: 'workspace' },
   { to: '/editor', label: 'Editor', icon: SquareCodeIcon, match: ['/editor'] },
+  { to: '/cli', label: 'Cli', icon: TerminalIcon, match: ['/cli'] },
   { to: '/git', label: 'Git', icon: GitBranchIcon, match: ['/git'] },
   { to: '/github', label: 'GitHub', icon: GithubIcon, match: ['/github'], forge: true },
   { to: '/tracker', label: 'Tracker', icon: TicketIcon, match: ['/tracker'], tracker: true },
@@ -67,6 +70,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/automations', label: 'Automations', icon: ZapIcon, match: ['/automations'], automations: true },
   { to: '/skills', label: 'Skills', icon: SparklesIcon, match: ['/skills'], badge: 'skills-update' },
   { to: '/workflows', label: 'Workflows', icon: WorkflowIcon, match: ['/workflows'] },
+  { to: '/usage', label: 'Usage', icon: GaugeIcon, match: ['/usage'], group: 'workspace' },
   { to: '/settings', label: 'Settings', icon: SettingsIcon, match: ['/settings'], group: 'workspace' },
 ]
 

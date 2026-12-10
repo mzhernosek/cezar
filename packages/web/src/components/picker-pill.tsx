@@ -239,6 +239,9 @@ export interface RunnerAccountChoice {
 const choiceValue = (runner: Runner, account: string | null): string =>
   account === null ? runner : `${runner}:${account}`
 
+/** The pseudo-agent row that hands the choice to routing. Not a `Runner` on the wire. */
+const AUTO_AGENT_VALUE = 'auto'
+
 /**
  * Which agent — and, when there is more than one login for it, which account — in ONE flat list:
  *
@@ -270,6 +273,7 @@ export function RunnerPill({
   accounts = [],
   account = null,
   repoAccount,
+  auto,
   className,
 }: {
   runners: readonly Runner[]
@@ -283,29 +287,36 @@ export function RunnerPill({
   account?: string | null
   /** What the repo's setting resolves to per runner — the row that is selected until overridden. */
   repoAccount?: Partial<Record<Runner, string>>
+  /** Let routing pick instead of a concrete agent — the composer's Auto row. */
+  auto?: { selected: boolean; label: string; desc: string; onPick: () => void }
   className?: string
 }) {
   const available = RUNNERS.filter((r) => runners.includes(r.id))
-  const options = available.flatMap((runner) => {
-    const logins = accounts.filter((entry) => entry.provider === runner.id)
-    // One login is not a choice, so it does not become a row of its own — the agent is the row.
-    if (logins.length < 2) return [{ value: choiceValue(runner.id, null), label: runner.id, desc: runner.desc }]
-    return logins.map((login) => ({
-      value: choiceValue(runner.id, login.id),
-      label: `${runner.id} · ${login.label}`,
-      // The folder, because the label is cezar's invention and the folder is the account.
-      desc: login.configDir,
-    }))
-  })
+  const options = [
+    ...(auto ? [{ value: AUTO_AGENT_VALUE, label: auto.label, desc: auto.desc }] : []),
+    ...available.flatMap((runner) => {
+      const logins = accounts.filter((entry) => entry.provider === runner.id)
+      // One login is not a choice, so it does not become a row of its own — the agent is the row.
+      if (logins.length < 2) return [{ value: choiceValue(runner.id, null), label: runner.id, desc: runner.desc }]
+      return logins.map((login) => ({
+        value: choiceValue(runner.id, login.id),
+        label: `${runner.id} · ${login.label}`,
+        // The folder, because the label is cezar's invention and the folder is the account.
+        desc: login.configDir,
+      }))
+    }),
+  ]
 
-  // What is selected right now: the override if the user made one, else whatever the repo resolves
-  // to, else the discovered account. Falls back to the plain runner row for an agent with one login
-  // — and for an override naming an account that has since been deleted, which must not leave the
-  // pill pointing at nothing.
+  // What is selected right now: Auto, the override if the user made one, else whatever the repo
+  // resolves to, else the discovered account. Falls back to the plain runner row for an agent with
+  // one login — and for an override naming an account that has since been deleted, which must not
+  // leave the pill pointing at nothing.
   const selected = account ?? repoAccount?.[value] ?? DEFAULT_AGENT_ACCOUNT_ID
-  const value_ = options.some((option) => option.value === choiceValue(value, selected))
-    ? choiceValue(value, selected)
-    : choiceValue(value, null)
+  const value_ = auto?.selected
+    ? AUTO_AGENT_VALUE
+    : options.some((option) => option.value === choiceValue(value, selected))
+      ? choiceValue(value, selected)
+      : choiceValue(value, null)
 
   return (
     <PickerPill
@@ -316,6 +327,10 @@ export function RunnerPill({
       disabled={disabled}
       className={className}
       onPick={(next) => {
+        if (next === AUTO_AGENT_VALUE) {
+          auto?.onPick()
+          return
+        }
         const [runner, picked] = next.split(':')
         onPick(runner as Runner, picked ?? null)
       }}

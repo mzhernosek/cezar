@@ -40,6 +40,7 @@ import {
 } from './routes/settings/settings-shell'
 import { TasksOverviewRoute } from './routes/tasks-overview'
 import { NowRoute } from './routes/now/now'
+import { UsageRoute } from './routes/usage'
 import { GlobalTasksRoute } from './routes/global-tasks'
 
 /** UX-602 — release dashboard (approval dialogs + CI statuses). */
@@ -70,6 +71,9 @@ const TaskWorkspaceRoute = lazyRoute('task-workspace', () =>
   import('./routes/task-workspace/task-workspace').then((m) => ({ default: m.TaskWorkspaceRoute })),
 )
 
+const CliRoute = lazyRoute('cli', () =>
+  import('./routes/cli').then((m) => ({ default: m.CliRoute })),
+)
 const EditorRoute = lazyRoute('editor', () =>
   import('./routes/editor/editor').then((m) => ({ default: m.EditorRoute })),
 )
@@ -386,6 +390,7 @@ const PAGE_TITLE_ROUTES = [
   { pattern: '/new', pageLabel: 'New task' },
   { pattern: '/compare/:groupId', pageLabel: 'Compare' },
   { pattern: '/editor', pageLabel: 'Editor' },
+  { pattern: '/cli', pageLabel: 'Cli' },
   { pattern: '/git/*', pageLabel: 'Git' },
   { pattern: '/github/*', pageLabel: 'GitHub' },
   { pattern: '/tracker/*', pageLabel: 'Tracker' },
@@ -551,6 +556,11 @@ export const AppRoutes = memo(function AppRoutes() {
           }
         />
 
+        <Route path="cli" element={
+          <Suspense fallback={<ScreenLoading label="Loading terminal…" />}>
+            <CliRoute />
+          </Suspense>
+        } />
         <Route path="editor" element={
           <Suspense fallback={<ScreenLoading label="Loading editor…" />}>
             <EditorRoute />
@@ -795,6 +805,8 @@ export const AppRoutes = memo(function AppRoutes() {
           keep redirecting to the boot project's thread (`LegacyPathRedirect` below owns it).
           React Router ranks this static segment above that `*`, so the two never compete. */}
       <Route path="/tasks" element={<GlobalTasksRoute />} />
+      <Route path="/usage" element={<UsageRoute />} />
+      <Route path="/p/:projectId/usage" element={<UsageRoute />} />
       <Route path="/dashboard" element={<Suspense fallback={<ScreenLoading label="Loading dashboard…" />}><DashboardRoute /></Suspense>} />
 
       {/* Managers are global (spec 2026-10-31-managers): no project owns one. */}

@@ -506,9 +506,8 @@ describe('composerOptionsSummary — carried-over choices are never silent', () 
         taskBaseBranch: 'release/v1',
       }).map((item) => item.label),
     ).toEqual(['routing economy', 'risk high', '2 criteria', 'base release/v1'])
-    expect(composerOptionsSummary({ ...base, routingMode: 'manual' }).map((item) => item.label)).toEqual([
-      'routing manual',
-    ])
+    // Manual is the ordinary state, not a routing decision: the agent pill already names it.
+    expect(composerOptionsSummary({ ...base, routingMode: 'manual' }).map((item) => item.label)).toEqual([])
     // Untouched routing (null / empty) stays silent — same rule as every other default.
     expect(
       composerOptionsSummary({

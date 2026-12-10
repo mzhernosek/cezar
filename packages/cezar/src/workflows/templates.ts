@@ -106,6 +106,40 @@ export const IMPLEMENT_REVIEW_PR = builtIn(
   },
 );
 
+export const LEAD_REVIEW_IMPLEMENT = builtIn(
+  'lead-review-implement',
+  'A lead plans the task, an implementation model works on it, and the lead reviews and requests bounded rework.',
+  {
+    nodes: [
+      { id: 'start', type: 'start' },
+      {
+        id: 'lead', type: 'agent', name: 'Lead — plan', model: 'opus',
+        prompt: 'Break this task into clear implementation instructions and acceptance criteria. Keep the plan concise and actionable. Task: {{task}}',
+      },
+      { id: 'implement', type: 'agent', name: 'Implement', model: 'sonnet', prompt: '{{nodes.lead.summary}}\n\nImplement the requested task and satisfy every acceptance criterion. Task: {{task}}' },
+      { id: 'review', type: 'agent', name: 'Lead — review', model: 'opus', verdicts: ['approve', 'changes'],
+        prompt: 'Review the current changes against the task and plan. Inspect the diff and run relevant checks. Report concrete findings with file and line. If correct and complete, end with CEZ:VERDICT approve. Otherwise list required changes and end with CEZ:VERDICT changes.\n\nPlan:\n{{nodes.lead.summary}}\n\nTask: {{task}}' },
+      { id: 'rework-rounds', type: 'loop', name: 'Rework rounds', max: 3 },
+      { id: 'rework', type: 'agent', name: 'Implement review feedback', model: 'sonnet', session: { continue: 'implement' }, prompt: 'Address the lead reviewer findings in the existing implementation session. Preserve correct work and run relevant checks.\n\n{{nodes.review.summary}}\n\nTask: {{task}}' },
+      { id: 'done', type: 'end', name: 'Approved', status: 'success' },
+      { id: 'needs-human', type: 'gate.human', name: 'Review limit reached', message: 'The lead still requests changes after three rounds:\n\n{{nodes.review.summary}}\n\nApprove this result anyway?' },
+      { id: 'stopped', type: 'end', name: 'Stopped', status: 'failed' },
+    ],
+    edges: [
+      { from: 'start', to: 'lead' },
+      { from: 'lead.done', to: 'implement' },
+      { from: 'implement.done', to: 'review' },
+      { from: 'review.approve', to: 'done' },
+      { from: 'review.changes', to: 'rework-rounds' },
+      { from: 'rework-rounds.repeat', to: 'rework' },
+      { from: 'rework-rounds.exhausted', to: 'needs-human' },
+      { from: 'rework.done', to: 'review' },
+      { from: 'needs-human.approve', to: 'done' },
+      { from: 'needs-human.reject', to: 'stopped' },
+    ],
+  },
+);
+
 export const FIX_CI = builtIn(
   'fix-ci',
   "Wait for the task PR's CI and loop an agent on red until it is green (up to 3 rounds).",
@@ -200,7 +234,7 @@ export const REVIEW_COUNCIL = builtIn(
   },
 );
 
-export const BUILT_IN_GRAPH_WORKFLOWS: readonly WorkflowDef[] = [IMPLEMENT_AND_VERIFY, IMPLEMENT_REVIEW_PR, REVIEW_COUNCIL, FIX_CI];
+export const BUILT_IN_GRAPH_WORKFLOWS: readonly WorkflowDef[] = [IMPLEMENT_AND_VERIFY, IMPLEMENT_REVIEW_PR, LEAD_REVIEW_IMPLEMENT, REVIEW_COUNCIL, FIX_CI];
 
 /**
  * Assess Impact (spec 2026-10-22-html-artifacts-and-impact): one agent step on the bundled

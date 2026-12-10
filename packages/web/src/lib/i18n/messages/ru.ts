@@ -12,6 +12,8 @@ export const ru: MessageCatalog = {
   'task.mode.auto': 'Авто',
   'task.mode.manual': 'Вручную',
   'task.mode.label': 'Маршрутизация',
+  'task.agent.auto': 'Маршрутизация выбирает агента и модель для этой задачи',
+  'task.model.autoRouting': 'Маршрутизация выбирает модель для этой задачи',
   'task.strategy.label': 'Стратегия',
   'task.strategy.economy': 'Экономия',
   'task.strategy.balanced': 'Сбалансированно',

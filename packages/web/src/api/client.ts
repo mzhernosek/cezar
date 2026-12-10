@@ -3286,6 +3286,39 @@ export async function previewLifecycleCommand(input: z.infer<typeof lifecyclePre
  * rule, and terminal bytes never touch the workspace-level socket bus.
  */
 
+export function projectTerminalClient(projectId: string) {
+  const terminal = cez.api.v1.p[':projectId'].terminal
+  const project = { projectId: encodeURIComponent(projectId) }
+  return {
+    async list(signal?: AbortSignal): Promise<TerminalState> {
+      return unwrap(await terminal.$get({ param: project }, init({ signal })), '/terminal')
+    },
+    async open(json: TerminalCreateInput): Promise<TerminalSession> {
+      return unwrap(await terminal.$post({ param: project, json }, init()), '/terminal')
+    },
+    async read(sessionId: string, cursor: number): Promise<TerminalOutput> {
+      return unwrap(await terminal[':sessionId'].output.$get({
+        param: { ...project, sessionId }, query: { cursor: String(cursor) },
+      }, init()), '/terminal/:sessionId/output')
+    },
+    async write(sessionId: string, data: string): Promise<void> {
+      await unwrap(await terminal[':sessionId'].input.$post({
+        param: { ...project, sessionId }, json: { data },
+      }, init()), '/terminal/:sessionId/input')
+    },
+    async resize(sessionId: string, cols: number, rows: number): Promise<void> {
+      await unwrap(await terminal[':sessionId'].resize.$post({
+        param: { ...project, sessionId }, json: { cols, rows },
+      }, init()), '/terminal/:sessionId/resize')
+    },
+    async close(sessionId: string): Promise<void> {
+      await unwrap(await terminal[':sessionId'].$delete({
+        param: { ...project, sessionId },
+      }, init()), '/terminal/:sessionId')
+    },
+  }
+}
+
 export async function getRunTerminal(id: string): Promise<TerminalState> {
   return unwrap(
     await cez.api.v1.p[':projectId'].runs[':id'].terminal.$get({
@@ -3432,4 +3465,8 @@ export async function getGithubAsset(url: string, opts?: ReadOptions, projectSco
   return unwrap(await cez.api.v1.p[':projectId'].github.asset.$post({
     param: { projectId: projectScope }, json: { url },
   }, init(opts)), '/github/asset')
+}
+
+export async function getAgentAccountUsage(id: string, opts?: ReadOptions): Promise<import('@open-mercato/cezar-api-client').AgentAccountUsageResponse> {
+  return unwrap(await cez.api.v1.workspace['agent-profiles'][':id'].usage.$get({ param: { id: encodeURIComponent(id) } }, init(opts)), '/workspace/agent-profiles/:id/usage')
 }

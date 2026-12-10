@@ -240,13 +240,10 @@ export function composerOptionsSummary(input: {
   }
   if (input.dispatch) summary.push({ id: 'dispatch', label: 'dispatch' })
   if (input.effort) summary.push({ id: 'effort', label: `effort ${input.effort}` })
-  if (input.routingMode) {
-    summary.push({
-      id: 'routing',
-      label: input.routingMode === 'auto'
-        ? `routing ${input.routingStrategy ?? 'balanced'}`
-        : 'routing manual',
-    })
+  // Only Auto is a routing decision worth surfacing: manual is the ordinary "pick an agent"
+  // state, and the agent pill already says which one.
+  if (input.routingMode === 'auto') {
+    summary.push({ id: 'routing', label: `routing ${input.routingStrategy ?? 'balanced'}` })
   }
   if (input.riskOverride) summary.push({ id: 'risk', label: `risk ${input.riskOverride}` })
   if (input.acceptanceCount && input.acceptanceCount > 0) {
