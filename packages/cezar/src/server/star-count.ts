@@ -25,7 +25,7 @@ import { z } from 'zod';
  * flicker.
  */
 
-const REPO = 'open-mercato/cezar';
+const REPO = 'mzhernosek/cezar';
 export const CEZAR_REPO_URL = `https://github.com/${REPO}`;
 const API_URL = `https://api.github.com/repos/${REPO}`;
 const TIMEOUT_MS = 5_000;
@@ -76,7 +76,7 @@ const diskEntrySchema = z.object({
 });
 
 export function starCachePath(home: string = homedir()): string {
-  return join(home, '.cache', 'cez', 'star-count.json');
+  return join(home, '.cache', 'cez', 'star-count-mzhernosek-cezar.json');
 }
 
 /**

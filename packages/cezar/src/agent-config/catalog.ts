@@ -97,7 +97,7 @@ const CURSOR_CLI_CONFIG_DOCS = 'https://cursor.com/docs/cli/reference/configurat
 const COPILOT_CONFIG_DOCS = 'https://docs.github.com/en/copilot/how-tos/copilot-cli';
 const KIMI_DOCS = 'https://moonshotai.github.io/kimi-code/';
 const COPILOT_MCP_DOCS = 'https://docs.github.com/en/copilot/how-tos/copilot-cli#mcp-servers';
-const PRIVATE_MCP_DOCS = 'https://github.com/open-mercato/cezar/blob/main/.ai/specs/2026-10-07-private-project-mcp.md';
+const PRIVATE_MCP_DOCS = 'https://github.com/mzhernosek/cezar/blob/main/.ai/specs/2026-10-07-private-project-mcp.md';
 const ANTIGRAVITY_DOCS = 'https://antigravity.google/docs/cli';
 const COPILOT_INSTRUCTIONS_DOCS =
   'https://docs.github.com/en/copilot/customizing-copilot/adding-repository-custom-instructions-for-github-copilot';

@@ -595,7 +595,7 @@ describe('useStarCount', () => {
       let count = 100
       fetchMock.mockImplementation(async (path) =>
         path === '/api/v1/star-count'
-          ? json({ available: true, count: count++, url: 'https://github.com/open-mercato/cezar' })
+          ? json({ available: true, count: count++, url: 'https://github.com/mzhernosek/cezar' })
           : json({ ok: true }),
       )
       const starReads = () => fetchMock.mock.calls.filter(([path]) => path === '/api/v1/star-count').length

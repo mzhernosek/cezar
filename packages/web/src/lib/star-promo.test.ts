@@ -227,7 +227,7 @@ describe('diffSuccessTransition', () => {
     expect(diffSuccessTransition(previous, [run('a', 'done')]).withPullRequest).toBe(false)
     expect(
       diffSuccessTransition(previous, [
-        { ...run('a', 'done'), pullRequestUrl: 'https://github.com/open-mercato/cezar/pull/1' },
+        { ...run('a', 'done'), pullRequestUrl: 'https://github.com/mzhernosek/cezar/pull/1' },
       ]).withPullRequest,
     ).toBe(true)
   })
@@ -238,7 +238,7 @@ describe('diffSuccessTransition', () => {
       ['b', 'running'],
     ])
     const result = diffSuccessTransition(previous, [
-      { ...run('a', 'done'), pullRequestUrl: 'https://github.com/open-mercato/cezar/pull/1' },
+      { ...run('a', 'done'), pullRequestUrl: 'https://github.com/mzhernosek/cezar/pull/1' },
       run('b', 'review'),
     ])
     expect(result).toMatchObject({ succeeded: true, withPullRequest: true })
@@ -247,6 +247,6 @@ describe('diffSuccessTransition', () => {
 
 describe('the link', () => {
   it('points at cezar, over https', () => {
-    expect(CEZAR_REPO_URL).toBe('https://github.com/open-mercato/cezar')
+    expect(CEZAR_REPO_URL).toBe('https://github.com/mzhernosek/cezar')
   })
 })

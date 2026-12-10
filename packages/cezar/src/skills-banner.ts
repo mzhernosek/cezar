@@ -52,7 +52,7 @@ export async function printSkillsBanner(
  * `serve` is exactly where a promo turns into a nag, so it gets a sentence and no repeat.
  */
 export const STAR_BANNER_LINE =
-  '  ⭐ Find cezar useful? A star helps others find it: https://github.com/open-mercato/cezar';
+  '  ⭐ Find cezar useful? A star helps others find it: https://github.com/mzhernosek/cezar';
 
 /**
  * The star line, printed after the skills promo on `serve`.

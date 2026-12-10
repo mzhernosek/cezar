@@ -6,8 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        This is an independent fork. Requests that belong in upstream Cezar should go to
-        [open-mercato/cezar](https://github.com/open-mercato/cezar/issues).
+        This is an independent fork. Feature requests are tracked in
+        [mzhernosek/cezar](https://github.com/mzhernosek/cezar/issues).
   - type: textarea
     id: problem
     attributes:
